@@ -1,1642 +1,464 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GMAT Focus Edition — Simulateur Local</title>
-  <style>
-    :root {
-      --bg: #f1f5f9;
-      --surface: #ffffff;
-      --primary: #0f3d75;
-      --primary-hover: #0a2b54;
-      --accent: #0284c7;
-      --border: #cbd5e1;
-      --text: #0f172a;
-      --muted: #475569;
-      --success: #15803d;
-      --success-bg: #dcfce7;
-      --danger: #b91c1c;
-      --danger-bg: #fee2e2;
-      --warn: #b45309;
-      --warn-bg: #fef3c7;
-      --radius: 8px;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-    }
-    button, select, input, textarea { font-family: inherit; }
-    .hidden { display: none !important; }
+#!/usr/bin/env python3
+"""
+Génère une banque JSON large et calibrée par difficulté (1 à 5)
+pour le simulateur GMAT Focus Edition (Quant, Verbal CR, Data Insights).
+"""
 
-    /* Top bar */
-    .topbar {
-      background: var(--primary);
-      color: #fff;
-      padding: 10px 20px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.12);
-    }
-    .topbar-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .brand { font-weight: 700; font-size: 1.05rem; letter-spacing: 0.2px; }
-    .pill {
-      background: rgba(255,255,255,0.16);
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      font-weight: 600;
-    }
-    .timer-pill {
-      background: rgba(255,255,255,0.2);
-      cursor: pointer;
-      user-select: none;
-      font-variant-numeric: tabular-nums;
-    }
-    .timer-pill.low { background: #dc2626; }
+import argparse
+import json
+import random
+import re
+from pathlib import Path
+from datasets import load_dataset
 
-    /* Buttons */
-    .btn {
-      border: 1px solid transparent;
-      border-radius: 6px;
-      padding: 8px 14px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
-    .btn-accent { background: var(--accent); color: #fff; }
-    .btn-accent:hover:not(:disabled) { background: #0369a1; }
-    .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
-    .btn-outline:hover:not(:disabled) { background: #f8fafc; border-color: #94a3b8; }
-    .btn-ghost { background: rgba(255,255,255,0.14); color: #fff; border-color: rgba(255,255,255,0.25); }
-    .btn-ghost:hover:not(:disabled) { background: rgba(255,255,255,0.25); }
-    .btn-ghost.active { background: #f59e0b; color: #0f172a; border-color: #f59e0b; }
-    .btn-danger { background: var(--danger); color: #fff; }
-    .btn-sm { padding: 5px 10px; font-size: 0.82rem; }
+# Exclusion géométrie / schémas (hors programme GMAT Focus)
+GEOMETRY_RE = re.compile(
+    r"\b("
+    r"triangle|triangles|circle|circles|radius|radii|diameter|circumference|"
+    r"polygon|pentagon|hexagon|octagon|quadrilateral|trapezoid|parallelogram|rhombus|"
+    r"rectangle|rectangular|hypotenuse|isosceles|equilateral|chord|tangent|arc|"
+    r"angle|angles|degree|degrees|perpendicular|cylinder|sphere|cone|prism|"
+    r"perimeter|diagonal|diagonals|figure above|figure below|diagram|shown above|shown below"
+    r")\b",
+    re.IGNORECASE,
+)
 
-    /* Layout containers */
-    .container { max-width: 1080px; margin: 24px auto; padding: 0 18px 80px; }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 22px;
-      margin-bottom: 18px;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-    }
-    h1, h2, h3 { margin-top: 0; color: var(--text); }
-    .muted { color: var(--muted); font-size: 0.92rem; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+HARD_QUANT_RE = re.compile(
+    r"\b(probability|combination|permutation|remainder|divisible|prime|integer|"
+    r"standard deviation|compound|rate|mixture|inequality|absolute value|sequence)\b",
+    re.IGNORECASE,
+)
 
-    /* Home options */
-    .option-card {
-      border: 2px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px;
-      cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
-    }
-    .option-card:hover { border-color: var(--accent); }
-    .option-card.selected { border-color: var(--primary); background: #eff6ff; }
-    .order-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 10px; }
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 4px;
-      font-size: 0.78rem;
-      font-weight: 700;
-      background: #e2e8f0;
-      color: #334155;
-    }
-    .badge-q { background: #dbeafe; color: #1e40af; }
-    .badge-v { background: #ede9fe; color: #5b21b6; }
-    .badge-di { background: #dcfce7; color: #166534; }
+HARD_VERBAL_RE = re.compile(
+    r"\b(assumption|flaw|evaluate|paradox|discrepancy|parallel|principle|vulnerable|boldface)\b",
+    re.IGNORECASE,
+)
 
-    /* Exam area */
-    .split-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
-    @media (max-width: 820px) { .split-layout { grid-template-columns: 1fr; } }
-    .passage-box {
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
-      max-height: 62vh;
-      overflow-y: auto;
-      font-size: 0.96rem;
-    }
-    .choice-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
-    .choice-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      padding: 11px 14px;
-      border: 1.5px solid var(--border);
-      border-radius: 6px;
-      cursor: pointer;
-      background: #fff;
-      transition: border-color 0.12s, background 0.12s;
-    }
-    .choice-item:hover { border-color: var(--accent); background: #f8fafc; }
-    .choice-item.selected { border-color: var(--primary); background: #eff6ff; }
-    .choice-item input { margin-top: 4px; accent-color: var(--primary); }
+OPTION_PREFIX_RE = re.compile(r"^[A-Ea-e]\s*[\)\.\:]\s*")
+LETTER_TO_IDX = {"A": 0, "B": 1, "C": 2, "D": 3, "E": 4}
 
-    /* DI components */
-    table.di-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 12px 0; }
-    table.di-table th, table.di-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
-    table.di-table th { background: #f1f5f9; cursor: pointer; user-select: none; white-space: nowrap; }
-    table.di-table th:hover { background: #e2e8f0; }
-    .stmt-table { width: 100%; border-collapse: collapse; margin-top: 14px; }
-    .stmt-table th, .stmt-table td { border: 1px solid var(--border); padding: 10px; }
-    .stmt-table th { background: #f8fafc; text-align: center; }
-    .stmt-table td.center { text-align: center; width: 70px; }
 
-    .msr-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--border); margin-bottom: 12px; flex-wrap: wrap; }
-    .msr-tab {
-      padding: 8px 14px;
-      background: #e2e8f0;
-      border: none;
-      border-radius: 6px 6px 0 0;
-      cursor: pointer;
-      font-weight: 600;
-      color: var(--muted);
-    }
-    .msr-tab.active { background: var(--primary); color: #fff; }
+def assign_quantile_difficulties(items: list[dict], score_key: str = "_score") -> None:
+    """Répartit les items en 5 niveaux de difficulté équilibrés (1=Facile .. 5=Très difficile)."""
+    if not items:
+        return
+    ordered = sorted(items, key=lambda x: x[score_key])
+    n = len(ordered)
+    for idx, item in enumerate(ordered):
+        tier = min(5, max(1, int((idx / n) * 5) + 1))
+        item["difficulty"] = tier
+        item.pop(score_key, None)
 
-    .inline-select {
-      padding: 5px 10px;
-      border: 2px solid var(--primary);
-      border-radius: 6px;
-      font-weight: 600;
-      background: #eff6ff;
-      color: var(--text);
-      margin: 0 4px;
-    }
 
-    /* Footer bar */
-    .exam-footer {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      background: #fff;
-      border-top: 1px solid var(--border);
-      padding: 12px 24px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      z-index: 40;
-    }
+def load_quant_aqua(limit: int, rng: random.Random) -> list[dict]:
+    print("Téléchargement de deepmind/aqua_rat...")
+    ds = load_dataset("deepmind/aqua_rat")
+    items = []
+    seen = set()
 
-    /* Floating Calculator & Scratchpad */
-    .floating-box {
-      position: fixed;
-      top: 68px;
-      right: 20px;
-      width: 260px;
-      background: #fff;
-      border: 2px solid var(--primary);
-      border-radius: var(--radius);
-      box-shadow: 0 12px 30px rgba(15,23,42,0.22);
-      z-index: 80;
-    }
-    .floating-header {
-      background: var(--primary);
-      color: #fff;
-      padding: 8px 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.88rem;
-      font-weight: 700;
-      cursor: move;
-      user-select: none;
-    }
-    .calc-display {
-      background: #0f172a;
-      color: #38bdf8;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 1.45rem;
-      text-align: right;
-      padding: 12px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 10px; }
-    .calc-btn {
-      padding: 10px;
-      font-size: 0.95rem;
-      font-weight: 700;
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      background: #f8fafc;
-      cursor: pointer;
-    }
-    .calc-btn:hover { background: #e2e8f0; }
-    .calc-btn.op { background: #dbeafe; color: var(--primary); }
-    .calc-btn.eq { background: var(--primary); color: #fff; }
+    for split in ("test", "validation", "train"):
+        if split not in ds:
+            continue
+        for row in ds[split]:
+            prompt = (row.get("question") or "").strip()
+            options = row.get("options") or []
+            correct_letter = (row.get("correct") or "").strip().upper()
+            rationale = (row.get("rationale") or "").strip()
 
-    #scratchpad-box { right: 295px; width: 320px; }
-    #scratchpad-area {
-      width: 100%;
-      height: 220px;
-      border: none;
-      padding: 10px;
-      resize: both;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.88rem;
-      outline: none;
-    }
+            if not prompt or len(options) != 5 or correct_letter not in LETTER_TO_IDX:
+                continue
+            if GEOMETRY_RE.search(prompt) or prompt in seen:
+                continue
+            seen.add(prompt)
 
-    /* Review grid */
-    .review-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    .review-table th, .review-table td { border: 1px solid var(--border); padding: 10px 12px; text-align: left; }
-    .review-table th { background: #f8fafc; }
+            cleaned = [OPTION_PREFIX_RE.sub("", str(opt)).strip() for opt in options]
+            if any(not c for c in cleaned):
+                continue
 
-    /* Results */
-    .stat-card {
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px;
-      text-align: center;
-    }
-    .stat-val { font-size: 1.7rem; font-weight: 800; color: var(--primary); }
-    .status-ok { color: var(--success); background: var(--success-bg); padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.82rem; }
-    .status-ko { color: var(--danger); background: var(--danger-bg); padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.82rem; }
-    .expl-box { background: #f8fafc; border-left: 4px solid var(--accent); padding: 12px; margin-top: 10px; font-size: 0.9rem; }
-    .alert { padding: 10px 14px; border-radius: 6px; font-size: 0.9rem; margin-bottom: 12px; }
-    .alert-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #fcd34d; }
-    .alert-info { background: #eff6ff; color: var(--primary); border: 1px solid #bfdbfe; }
-  </style>
-</head>
-<body>
+            # Heuristique de complexité pour l'adaptativité
+            score = (
+                len(rationale) * 0.015
+                + len(prompt) * 0.008
+                + len(HARD_QUANT_RE.findall(prompt)) * 2.2
+                + (1.5 if "^" in prompt or "/" in prompt or "%" in prompt else 0.0)
+            )
+            items.append({
+                "id": f"Q_AQUA_{len(items) + 1}",
+                "section": "Q",
+                "type": "ps",
+                "topic": "Quant — Problem Solving",
+                "prompt": prompt,
+                "choices": cleaned,
+                "correct": LETTER_TO_IDX[correct_letter],
+                "explanation": rationale or "Aucune explication fournie.",
+                "_score": score,
+            })
 
-  <!-- TOP NAVIGATION BAR -->
-  <header class="topbar">
-    <div class="topbar-group">
-      <span class="brand">GMAT Focus Simulator</span>
-      <span id="top-section-pill" class="pill hidden"></span>
-      <span id="top-progress-pill" class="pill hidden"></span>
-    </div>
-    <div id="top-exam-tools" class="topbar-group hidden">
-      <button id="btn-calc" class="btn btn-ghost btn-sm hidden" title="Disponible uniquement en Data Insights">Calculatrice</button>
-      <button id="btn-scratch" class="btn btn-ghost btn-sm">Brouillon</button>
-      <button id="btn-bookmark" class="btn btn-ghost btn-sm">Marque-page</button>
-      <span id="top-timer" class="pill timer-pill" title="Cliquer pour masquer/afficher le chrono">45:00</span>
-    </div>
-  </header>
+    rng.shuffle(items)
+    selected = items[:limit]
+    assign_quantile_difficulties(selected)
+    print(f"  -> {len(selected)} questions Quant prêtes (niveaux 1 à 5).")
+    return selected
 
-  <!-- FLOATING CALCULATOR (DI ONLY) -->
-  <div id="calc-box" class="floating-box hidden">
-    <div class="floating-header" id="calc-drag">
-      <span>Calculatrice (DI)</span>
-      <button class="btn btn-ghost btn-sm" style="padding:2px 7px;" onclick="toggleCalc(false)">✕</button>
-    </div>
-    <div id="calc-display" class="calc-display">0</div>
-    <div class="calc-grid">
-      <button class="calc-btn op" onclick="calcAction('C')">C</button>
-      <button class="calc-btn op" onclick="calcAction('CE')">CE</button>
-      <button class="calc-btn op" onclick="calcAction('SQRT')">√</button>
-      <button class="calc-btn op" onclick="calcAction('/')">÷</button>
-      <button class="calc-btn" onclick="calcDigit('7')">7</button>
-      <button class="calc-btn" onclick="calcDigit('8')">8</button>
-      <button class="calc-btn" onclick="calcDigit('9')">9</button>
-      <button class="calc-btn op" onclick="calcAction('*')">×</button>
-      <button class="calc-btn" onclick="calcDigit('4')">4</button>
-      <button class="calc-btn" onclick="calcDigit('5')">5</button>
-      <button class="calc-btn" onclick="calcDigit('6')">6</button>
-      <button class="calc-btn op" onclick="calcAction('-')">−</button>
-      <button class="calc-btn" onclick="calcDigit('1')">1</button>
-      <button class="calc-btn" onclick="calcDigit('2')">2</button>
-      <button class="calc-btn" onclick="calcDigit('3')">3</button>
-      <button class="calc-btn op" onclick="calcAction('+')">+</button>
-      <button class="calc-btn" onclick="calcAction('SIGN')">±</button>
-      <button class="calc-btn" onclick="calcDigit('0')">0</button>
-      <button class="calc-btn" onclick="calcDigit('.')">.</button>
-      <button class="calc-btn eq" onclick="calcAction('=')">=</button>
-    </div>
-  </div>
 
-  <!-- FLOATING SCRATCHPAD -->
-  <div id="scratchpad-box" class="floating-box hidden">
-    <div class="floating-header" id="scratch-drag">
-      <span>Brouillon de section</span>
-      <button class="btn btn-ghost btn-sm" style="padding:2px 7px;" onclick="toggleScratch(false)">✕</button>
-    </div>
-    <textarea id="scratchpad-area" placeholder="Notes, équations, éliminations A/B/C/D/E..."></textarea>
-  </div>
+def load_verbal_reclor(limit: int, rng: random.Random) -> list[dict]:
+    print("Téléchargement de tasksource/reclor...")
+    ds = load_dataset("tasksource/reclor")
+    items = []
+    seen = set()
 
-  <!-- SCREEN 1: HOME / CONFIG -->
-  <main id="screen-home" class="container">
-    <div class="card">
-      <h1>Simulateur d'Examen Blanc — GMAT Focus Edition</h1>
-      <p class="muted">
-        100 % local, hors ligne et fidèle aux règles officielles : choix de l'ordre des sections, <strong>Review &amp; Edit</strong> plafonné à 3 modifications par section, pause unique de 10 min, calculatrice basique réservée à Data Insights et export complet de l'Error Log.
-      </p>
+    for split in ("validation", "train"):
+        if split not in ds:
+            continue
+        for row in ds[split]:
+            passage = (row.get("context") or "").strip()
+            prompt = (row.get("question") or "").strip()
+            answers = row.get("answers") or []
+            label = row.get("label")
 
-      <h3 style="margin-top:18px;">1. Mode de simulation</h3>
-      <div class="grid-2">
-        <div class="option-card selected" id="mode-demo" onclick="selectMode('demo')">
-          <strong>Démo Rapide (15 questions — ~32 min)</strong>
-          <p class="muted" style="margin:6px 0 0;">5 Quant, 5 Verbal, 5 Data Insights couvrant les 8 formats officiels (PS, CR, RC, DS, Table Analysis, Graphics Interpretation, Two-Part, MSR).</p>
-        </div>
-        <div class="option-card" id="mode-full" onclick="selectMode('full')">
-          <strong>Examen Complet Focus (2h15 — 45 min / section)</strong>
-          <p class="muted" style="margin:6px 0 0;">Cible officielle : 21 Quant / 23 Verbal / 20 Data Insights. Tire jusqu'au plafond disponible dans ta banque chargée.</p>
-        </div>
-      </div>
+            if not passage or not prompt or not isinstance(label, int):
+                continue
+            if not (0 <= label < len(answers)):
+                continue
+            key = (passage, prompt)
+            if key in seen:
+                continue
+            seen.add(key)
 
-      <h3 style="margin-top:20px;">2. Ordre des sections (6 ordres officiels)</h3>
-      <div class="order-grid" id="order-grid"></div>
+            avg_opt_len = sum(len(str(a)) for a in answers) / max(1, len(answers))
+            score = (
+                len(passage) * 0.01
+                + avg_opt_len * 0.03
+                + len(HARD_VERBAL_RE.findall(prompt)) * 2.5
+            )
+            items.append({
+                "id": f"V_RECLOR_{len(items) + 1}",
+                "section": "V",
+                "type": "cr",
+                "topic": "Verbal — Critical Reasoning",
+                "passage": passage,
+                "prompt": prompt,
+                "choices": [str(a).strip() for a in answers],
+                "correct": label,
+                "explanation": "ReClor ne fournit pas d'explication rédigée : tu peux analyser ton erreur avec un LLM local.",
+                "_score": score,
+            })
 
-      <div id="bank-warning" class="alert alert-info" style="margin-top:16px;"></div>
+    rng.shuffle(items)
+    selected = items[:limit]
+    assign_quantile_difficulties(selected)
+    print(f"  -> {len(selected)} questions Verbal CR prêtes (niveaux 1 à 5).")
+    return selected
 
-      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
-        <button class="btn btn-primary" onclick="startExam()">Démarrer l'examen</button>
-        <label class="btn btn-outline" style="cursor:pointer;">
-          Importer une banque JSON
-          <input type="file" id="import-json" accept=".json" class="hidden" onchange="handleImportJSON(event)" />
-        </label>
-        <button class="btn btn-outline" onclick="downloadTemplateJSON()">Télécharger modèle JSON</button>
-        <button class="btn btn-outline" id="btn-reset-bank" onclick="resetDefaultBank()">Banque par défaut</button>
-      </div>
-    </div>
 
-    <div class="card" id="history-card">
-      <h3>Historique local des sessions</h3>
-      <div id="history-list" class="muted">Aucune session enregistrée pour le moment.</div>
-    </div>
-  </main>
+# =============================================================================
+# GÉNÉRATEURS DATA INSIGHTS (5 FORMATS OFFICIELS, CALCULS 100 % EXACTS)
+# =============================================================================
 
-  <!-- SCREEN 2: EXAM QUESTION -->
-  <main id="screen-exam" class="container hidden">
-    <div id="edit-banner" class="alert alert-warn hidden"></div>
-    <div class="card" id="question-container"></div>
-  </main>
+DS_CHOICES = [
+    "Statement (1) ALONE is sufficient, but statement (2) alone is not sufficient.",
+    "Statement (2) ALONE is sufficient, but statement (1) alone is not sufficient.",
+    "BOTH statements TOGETHER are sufficient, but NEITHER statement alone is sufficient.",
+    "EACH statement ALONE is sufficient.",
+    "Statements (1) and (2) TOGETHER are NOT sufficient.",
+]
 
-  <!-- SCREEN 3: REVIEW & EDIT -->
-  <main id="screen-review" class="container hidden">
-    <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-        <div>
-          <h2 style="margin-bottom:4px;">Review &amp; Edit — <span id="review-section-name"></span></h2>
-          <p class="muted" style="margin:0;">
-            Clique sur une question pour la relire ou modifier ta réponse. Modifications restantes : <strong id="review-edits-left">3</strong> / 3.
-          </p>
-        </div>
-        <button class="btn btn-primary" onclick="finishSection()">Terminer cette section</button>
-      </div>
-      <table class="review-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Format</th>
-            <th>Statut</th>
-            <th>Marque-page</th>
-            <th>Temps passé</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody id="review-tbody"></tbody>
-      </table>
-    </div>
-  </main>
+CITIES = [
+    "Lyon", "Lille", "Bordeaux", "Nantes", "Marseille", "Strasbourg",
+    "Toulouse", "Nice", "Rennes", "Montpellier", "Grenoble", "Dijon",
+    "Zurich", "Milan", "Madrid", "Lisbon", "Munich", "Vienna", "Prague", "Dublin",
+]
 
-  <!-- SCREEN 4: BREAK / TRANSITION -->
-  <main id="screen-break" class="container hidden">
-    <div class="card" style="text-align:center; padding:36px 24px;">
-      <h2 id="break-title">Fin de section</h2>
-      <p id="break-desc" class="muted"></p>
-      <div id="break-timer-display" style="font-size:2.6rem; font-weight:800; color:var(--primary); margin:16px 0;" class="hidden">10:00</div>
-      <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap; margin-top:20px;">
-        <button id="btn-take-break" class="btn btn-outline" onclick="startOptionalBreak()">Prendre la pause officielle (10 min)</button>
-        <button class="btn btn-primary" onclick="startNextSection()">Passer à la section suivante</button>
-      </div>
-    </div>
-  </main>
 
-  <!-- SCREEN 5: RESULTS & ERROR LOG -->
-  <main id="screen-results" class="container hidden">
-    <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-        <div>
-          <h2 style="margin-bottom:4px;">Rapport de fin d'examen</h2>
-          <p class="muted" style="margin:0;">Analyse détaillée par section, gestion du temps et impact de tes modifications Review &amp; Edit.</p>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="btn btn-accent" onclick="exportErrorLogCSV()">Exporter Error Log (CSV)</button>
-          <button class="btn btn-outline" onclick="exportErrorLogJSON()">Exporter JSON</button>
-          <button class="btn btn-primary" onclick="goHome()">Nouvel examen</button>
-        </div>
-      </div>
-
-      <div class="grid-3" id="results-summary" style="margin-top:18px;"></div>
-      <div class="grid-3" id="results-sections" style="margin-top:14px;"></div>
-    </div>
-
-    <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-        <h3 style="margin:0;">Revue détaillée &amp; Error Log</h3>
-        <div style="display:flex; gap:8px;">
-          <button class="btn btn-outline btn-sm" onclick="renderResultsList('all')">Toutes</button>
-          <button class="btn btn-outline btn-sm" onclick="renderResultsList('wrong')">Erreurs uniquement</button>
-          <button class="btn btn-outline btn-sm" onclick="renderResultsList('bookmarked')">Marque-pages</button>
-        </div>
-      </div>
-      <div id="results-list"></div>
-    </div>
-  </main>
-
-  <!-- FIXED EXAM FOOTER -->
-  <footer id="exam-footer" class="exam-footer hidden">
-    <div>
-      <button class="btn btn-outline btn-sm" onclick="confirmQuit()">Quitter</button>
-      <span class="muted" id="footer-hint" style="margin-left:10px; font-size:0.84rem;"></span>
-    </div>
-    <div style="display:flex; gap:10px;">
-      <button id="btn-back-review" class="btn btn-outline hidden" onclick="returnToReview(false)">Retour au résumé sans modifier</button>
-      <button id="btn-next" class="btn btn-primary" onclick="handleNext()">Suivant</button>
-    </div>
-  </footer>
-
-<script>
-/* ============================================================================
-   1. DEFAULT VERIFIED QUESTION BANK (15 QUESTIONS — ALL 8 GMAT FOCUS FORMATS)
-   ============================================================================ */
-const DEFAULT_BANK = {
-  Q: [
-    {
-      id: "Q1", section: "Q", type: "ps", topic: "Number Properties",
-      prompt: "If n is a positive integer and the remainder when n is divided by 12 is 5, what is the remainder when n² + 3n is divided by 12?",
-      choices: ["1", "2", "4", "6", "8"],
-      correct: 2,
-      explanation: "Since n ≡ 5 (mod 12), we have n² + 3n ≡ 5² + 3(5) = 25 + 15 = 40 (mod 12). Dividing 40 by 12 gives 3 with a remainder of 4."
-    },
-    {
-      id: "Q2", section: "Q", type: "ps", topic: "Work & Rates",
-      prompt: "Machine A produces widgets at a constant rate of 40 widgets per hour, and Machine B produces widgets at a constant rate of 60 widgets per hour. If Machine A works alone for 2 hours and then Machine B joins it, how many total hours from the start will it take to produce 380 widgets?",
-      choices: ["3.0", "3.8", "4.5", "5.0", "5.5"],
-      correct: 3,
-      explanation: "In the first 2 hours, Machine A produces 2 × 40 = 80 widgets, leaving 380 − 80 = 300 widgets. Together their rate is 40 + 60 = 100 widgets/hour, so they need 300 / 100 = 3 more hours. Total time = 2 + 3 = 5.0 hours."
-    },
-    {
-      id: "Q3", section: "Q", type: "ps", topic: "Percentages",
-      prompt: "A retailer buys a jacket for $80 and marks up the price by 50% to set the retail price. During a sale, the retailer offers a 20% discount off the retail price. What is the retailer's percent profit on the cost of the jacket?",
-      choices: ["15%", "20%", "25%", "30%", "35%"],
-      correct: 1,
-      explanation: "Retail price = $80 × 1.50 = $120. Sale price = $120 × 0.80 = $96. Profit = $96 − $80 = $16. Percent profit on cost = 16 / 80 = 20%."
-    },
-    {
-      id: "Q4", section: "Q", type: "ps", topic: "Probability & Combinatorics",
-      prompt: "A committee of 3 people is to be chosen at random from a group of 4 analysts and 3 managers. What is the probability that the committee consists of exactly 2 analysts and 1 manager?",
-      choices: ["12/35", "15/35", "18/35", "20/35", "24/35"],
-      correct: 2,
-      explanation: "Total 3-person committees from 7 people: C(7,3) = 35. Ways to choose 2 analysts from 4 and 1 manager from 3: C(4,2) × C(3,1) = 6 × 3 = 18. Probability = 18/35."
-    },
-    {
-      id: "Q5", section: "Q", type: "ps", topic: "Weighted Averages",
-      prompt: "A company has 12 junior consultants and 8 senior consultants. The average (arithmetic mean) annual salary of the junior consultants is $70,000, and the average annual salary of all 20 consultants is $82,000. What is the average annual salary of the senior consultants?",
-      choices: ["$92,000", "$94,000", "$96,000", "$98,000", "$100,000"],
-      correct: 4,
-      explanation: "Total salary of all 20 = 20 × $82,000 = $1,640,000. Total junior salary = 12 × $70,000 = $840,000. Remaining senior salary = $800,000 across 8 seniors, giving an average of $100,000."
-    }
-  ],
-  V: [
-    {
-      id: "V1", section: "V", type: "cr", topic: "CR — Weaken",
-      passage: "Over the past five years, the city of Millbrook expanded its network of dedicated bicycle lanes by 60%. During the same period, the annual number of reported bicycle accidents rose by 25%. City council members opposing further expansion argue that dedicated bike lanes actually increase the risk of accidents for cyclists.",
-      prompt: "Which of the following, if true, most seriously weakens the council members' argument?",
-      choices: [
-        "Construction of the new bike lanes temporarily caused traffic congestion on several arterial roads.",
-        "The total number of miles ridden by cyclists in Millbrook more than doubled over the past five years.",
-        "Most of the new bike lanes were built in residential neighborhoods rather than downtown business districts.",
-        "Neighboring cities that did not build bike lanes also upgraded their street lighting during the same period.",
-        "A majority of Millbrook residents surveyed expressed support for additional bike lanes."
-      ],
-      correct: 1,
-      explanation: "The argument confuses raw accident counts with accident risk (rate). If miles ridden more than doubled (+100%+) while accidents rose only 25%, the risk per mile ridden actually fell sharply."
-    },
-    {
-      id: "V2", section: "V", type: "cr", topic: "CR — Assumption",
-      passage: "To reduce plastic waste, a grocery chain plans to stop offering free single-use plastic bags and instead sell reusable cloth bags at checkout. Because each cloth bag can be used hundreds of times, management concludes that this policy will significantly reduce the chain's overall environmental footprint within its first year.",
-      prompt: "Management's conclusion depends on which of the following assumptions?",
-      choices: [
-        "Competitors will adopt a similar ban on single-use plastic bags within the next year.",
-        "Customers will not purchase new cloth bags so frequently that the environmental cost of producing them offsets the savings from eliminated plastic bags.",
-        "Cloth bags are cheaper for the grocery chain to procure than single-use plastic bags.",
-        "All customers will immediately stop shopping at stores that still provide plastic bags.",
-        "Paper bags will also be removed from checkout lanes at the same time."
-      ],
-      correct: 1,
-      explanation: "Cloth bags only reduce overall environmental footprint if they are actually reused enough times to offset their higher manufacturing impact. If customers keep buying new ones, the net footprint could rise."
-    },
-    {
-      id: "V3", section: "V", type: "cr", topic: "CR — Evaluate",
-      passage: "A software company introduced a four-day workweek (32 hours at full pay) for its customer support division. Six months later, the division's average ticket resolution time decreased by 15%, and employee turnover fell by half. The CEO argues that the four-day workweek directly improved the division's productivity.",
-      prompt: "Which of the following would be most useful to know in evaluating the CEO's argument?",
-      choices: [
-        "Whether employees in other divisions requested the same four-day schedule.",
-        "Whether the company also deployed an automated AI triage tool in the support division right before the schedule change.",
-        "Whether the company's total revenue increased during the six-month period.",
-        "How many hours per week competitors require their customer support teams to work.",
-        "Whether customer support agents preferred Mondays or Fridays off."
-      ],
-      correct: 1,
-      explanation: "To evaluate a causal claim, check for alternative causes. If an AI triage tool was launched at the same time, it—rather than the four-day week—could explain the 15% drop in resolution time."
-    },
-    {
-      id: "V4", section: "V", type: "rc", topic: "RC — Main Idea",
-      passage: "Urban areas routinely record temperatures 2°C to 5°C higher than surrounding rural regions, a phenomenon known as the urban heat island (UHI) effect. Conventional dark asphalt roofs absorb up to 90% of incoming solar radiation, radiating heat into buildings and driving peak summer electricity demand for air conditioning. In response, several municipalities have mandated reflective 'cool roofs' on new commercial construction. Field studies in Phoenix and Athens confirmed that reflective coatings can cut rooftop surface temperatures by over 20°C and trim summer cooling loads by 15% to 25%.\n\nHowever, atmospheric physicists caution against treating cool roofs as a universal remedy. In higher-latitude cities with long, cold winters, reflecting winter sunlight away can modestly increase heating demand—a 'winter penalty' that partially offsets summer energy savings. Furthermore, mesoscale climate models suggest that widespread deployment of high-albedo surfaces across an entire metropolitan region can alter local boundary-layer convection, in some cases reducing summer convective rainfall downwind. Researchers therefore advocate hybrid strategies combining reflective roofs in sun-intensive climates with vegetated 'green roofs' and urban tree canopies where stormwater retention and seasonal balance are priorities.",
-      prompt: "The primary purpose of the passage is to",
-      choices: [
-        "argue that municipalities should repeal mandates requiring reflective roofs on commercial buildings.",
-        "explain the causes of the urban heat island effect and dismiss green roofs as ineffective.",
-        "evaluate the benefits and contextual limitations of reflective roofs as a strategy for mitigating urban heat.",
-        "compare the summer electricity consumption of Phoenix with that of Athens.",
-        "demonstrate that mesoscale climate models are unreliable predictors of local rainfall."
-      ],
-      correct: 2,
-      explanation: "Paragraph 1 presents the documented benefits of cool roofs; Paragraph 2 introduces trade-offs (winter penalty, downwind rainfall effects) and hybrid alternatives. Choice C captures this balanced evaluation."
-    },
-    {
-      id: "V5", section: "V", type: "rc", topic: "RC — Detail",
-      passage: "Urban areas routinely record temperatures 2°C to 5°C higher than surrounding rural regions, a phenomenon known as the urban heat island (UHI) effect. Conventional dark asphalt roofs absorb up to 90% of incoming solar radiation, radiating heat into buildings and driving peak summer electricity demand for air conditioning. In response, several municipalities have mandated reflective 'cool roofs' on new commercial construction. Field studies in Phoenix and Athens confirmed that reflective coatings can cut rooftop surface temperatures by over 20°C and trim summer cooling loads by 15% to 25%.\n\nHowever, atmospheric physicists caution against treating cool roofs as a universal remedy. In higher-latitude cities with long, cold winters, reflecting winter sunlight away can modestly increase heating demand—a 'winter penalty' that partially offsets summer energy savings. Furthermore, mesoscale climate models suggest that widespread deployment of high-albedo surfaces across an entire metropolitan region can alter local boundary-layer convection, in some cases reducing summer convective rainfall downwind. Researchers therefore advocate hybrid strategies combining reflective roofs in sun-intensive climates with vegetated 'green roofs' and urban tree canopies where stormwater retention and seasonal balance are priorities.",
-      prompt: "According to the passage, which of the following is a potential drawback of large-scale cool roof adoption mentioned by researchers?",
-      choices: [
-        "Reflective coatings degrade rapidly in cities with high summer temperatures.",
-        "They increase air-conditioning demand during summer afternoons.",
-        "They may lower convective precipitation in areas downwind of the city.",
-        "They are more expensive to install than vegetated green roofs.",
-        "They prevent municipalities from expanding urban tree canopies."
-      ],
-      correct: 2,
-      explanation: "The second paragraph explicitly notes that widespread high-albedo surfaces can alter local convection, 'in some cases reducing summer convective rainfall downwind.'"
-    }
-  ],
-  DI: [
-    {
-      id: "DI1", section: "DI", type: "ds", topic: "Data Sufficiency",
-      prompt: "If x and y are integers, is x + y odd?",
-      statements: [
-        "(1) x² − y² = 15",
-        "(2) x is even"
-      ],
-      choices: [
-        "Statement (1) ALONE is sufficient, but statement (2) alone is not sufficient.",
-        "Statement (2) ALONE is sufficient, but statement (1) alone is not sufficient.",
-        "BOTH statements TOGETHER are sufficient, but NEITHER statement alone is sufficient.",
-        "EACH statement ALONE is sufficient.",
-        "Statements (1) and (2) TOGETHER are NOT sufficient."
-      ],
-      correct: 0,
-      explanation: "(1) Factor: (x − y)(x + y) = 15. Because x and y are integers and 15 is odd, both integer factors must be odd, so x + y is guaranteed to be odd (Sufficient). (2) Knowing x is even tells us nothing about y's parity (Not sufficient). Answer: A."
-    },
-    {
-      id: "DI2", section: "DI", type: "table", topic: "Table Analysis",
-      prompt: "The table below shows quarterly operational data for 6 regional warehouses. Click any column header to sort. For each statement, select Yes if it can be verified as true from the table; otherwise select No.",
-      columns: ["Warehouse", "Revenue ($M)", "Cost ($M)", "Orders (k)", "On-Time (%)"],
-      rows: [
-        ["Lyon", 14.2, 10.6, 85, 94.0],
-        ["Lille", 11.8, 9.4, 72, 91.5],
-        ["Bordeaux", 9.5, 7.1, 60, 96.2],
-        ["Nantes", 12.6, 9.8, 80, 89.0],
-        ["Marseille", 16.0, 12.8, 95, 92.5],
-        ["Strasbourg", 8.4, 6.3, 50, 95.0]
-      ],
-      subStatements: [
-        { text: "The warehouse with the highest Revenue also has the highest number of Orders.", answer: "Yes" },
-        { text: "The median On-Time (%) across the 6 warehouses is greater than 93.5%.", answer: "No" },
-        { text: "Every warehouse with an On-Time rate of at least 94.0% achieved a profit margin ((Revenue − Cost) / Revenue) of at least 25%.", answer: "Yes" }
-      ],
-      explanation: "1) Yes: Marseille leads both Revenue ($16.0M) and Orders (95k). 2) No: Sorted On-Time values are 89.0, 91.5, 92.5, 94.0, 95.0, 96.2 → median = (92.5 + 94.0)/2 = 93.25% (< 93.5%). 3) Yes: Lyon (3.6/14.2 = 25.35%), Strasbourg (2.1/8.4 = 25.0%), and Bordeaux (2.4/9.5 = 25.26%) are all ≥ 25%."
-    },
-    {
-      id: "DI3", section: "DI", type: "graph", topic: "Graphics Interpretation",
-      prompt: "The chart displays quarterly electric vehicle (EV) sales (in thousands of units) for Region North and Region South. Use the chart to complete both statements.",
-      chartData: {
-        labels: ["Q1", "Q2", "Q3", "Q4"],
-        seriesA: { name: "Region North", values: [20, 28, 36, 48], color: "#0f3d75" },
-        seriesB: { name: "Region South", values: [30, 32, 34, 42], color: "#0284c7" },
-        yMax: 55
-      },
-      dropdowns: [
-        {
-          prefix: "From Q1 to Q4, Region North's quarterly EV sales increased by",
-          suffix: "percent.",
-          options: ["40", "110", "140", "240"],
-          answer: "140"
-        },
-        {
-          prefix: "Across all four quarters combined, Region North accounted for approximately",
-          suffix: "percent of total EV sales (North + South).",
-          options: ["44.4", "48.9", "51.1", "53.3"],
-          answer: "48.9"
+def gen_ds(idx: int, rng: random.Random) -> dict:
+    variant = idx % 8
+    if variant == 0:
+        k = rng.choice([15, 21, 35, 45, 55, 63, 77])
+        return {
+            "id": f"DI_DS_{idx}", "section": "DI", "type": "ds", "topic": "Data Sufficiency", "difficulty": 3,
+            "prompt": "If x and y are integers, is x + y odd?",
+            "statements": [f"(1) x² − y² = {k}", "(2) x is even"],
+            "choices": DS_CHOICES, "correct": 0,
+            "explanation": f"(1) (x − y)(x + y) = {k}. Since {k} is odd and x, y are integers, both factors must be odd, so x + y is odd (Sufficient). (2) Gives no info on y (Not sufficient). Answer: A.",
         }
-      ],
-      explanation: "1) North went from 20k in Q1 to 48k in Q4: (48 − 20)/20 = 28/20 = 140%. 2) North total = 20 + 28 + 36 + 48 = 132k; South total = 30 + 32 + 34 + 42 = 138k; Combined = 270k. North share = 132/270 ≈ 48.9%."
-    },
-    {
-      id: "DI4", section: "DI", type: "twopart", topic: "Two-Part Analysis",
-      prompt: "A startup allocates a total monthly marketing budget of $12,000 between two channels: Search Ads and Social Ads. Search Ads yield an average of 50 leads per $1,000 spent, while Social Ads yield an average of 30 leads per $1,000 spent. The startup wants to generate exactly 500 leads in the month while spending the entire $12,000 budget. Select the monthly spending for Search Ads and for Social Ads.",
-      colHeaders: ["Search Ads", "Social Ads"],
-      rows: ["$3,000", "$5,000", "$6,000", "$7,000", "$9,000"],
-      correct: [3, 1],
-      explanation: "Let x and y be spending in thousands: x + y = 12 and 50x + 30y = 500. Substituting y = 12 − x gives 50x + 30(12 − x) = 500 → 20x = 140 → x = 7 ($7,000 Search Ads) and y = 5 ($5,000 Social Ads)."
-    },
-    {
-      id: "DI5", section: "DI", type: "msr", topic: "Multi-Source Reasoning",
-      tabs: [
-        {
-          title: "Email — Product Lead",
-          html: "<p><strong>Subject:</strong> Solar Battery Pack Supplier Selection</p><p>To launch our new Solar Battery Pack on time for Q3, we must select one supplier by Friday. Our <strong>three hard requirements</strong> for an order of <strong>2,000 units</strong> are:</p><ul><li>Effective unit cost at or below <strong>$145.00</strong></li><li>Defect rate strictly below <strong>1.5%</strong></li><li>Delivery lead time of no more than <strong>6 weeks</strong></li></ul>"
-        },
-        {
-          title: "Supplier Specs",
-          html: "<table class='di-table'><thead><tr><th>Supplier</th><th>Base Unit Cost</th><th>Bulk Discount</th><th>Defect Rate</th><th>Lead Time</th></tr></thead><tbody><tr><td>Helios Corp</td><td>$155</td><td>10% (≥ 1,500 units)</td><td>1.2%</td><td>5 weeks</td></tr><tr><td>VoltaTech</td><td>$140</td><td>None</td><td>1.6%</td><td>4 weeks</td></tr><tr><td>NordicCell</td><td>$150</td><td>5% (≥ 2,000 units)</td><td>0.9%</td><td>7 weeks</td></tr></tbody></table>"
-        },
-        {
-          title: "Logistics Memo",
-          html: "<p><strong>Expedited Freight Option:</strong></p><p>NordicCell has offered an expedited air-freight option that cuts their delivery lead time from <strong>7 weeks to 4 weeks</strong>, for a flat surcharge of <strong>$6,000</strong> on any order up to 2,500 units. No other supplier offers expedited shipping.</p>"
+    if variant == 1:
+        a, b = rng.choice([(2, 5), (3, 4), (3, 7), (4, 5), (5, 2)])
+        s, d = rng.randint(12, 30), rng.randint(2, 10)
+        return {
+            "id": f"DI_DS_{idx}", "section": "DI", "type": "ds", "topic": "Data Sufficiency", "difficulty": 1,
+            "prompt": f"What is the value of {a}x + {b}y?",
+            "statements": [f"(1) x + y = {s}", f"(2) x − y = {d}"],
+            "choices": DS_CHOICES, "correct": 2,
+            "explanation": f"Neither statement alone uniquely determines {a}x + {b}y (since {a} ≠ {b}). Together, the two independent linear equations uniquely determine x and y. Answer: C.",
         }
-      ],
-      prompt: "Using the three tabs, evaluate each statement below. Select Yes if the statement is supported by the information provided; otherwise select No.",
-      subStatements: [
-        { text: "For an order of 2,000 units, Helios Corp satisfies all three hard requirements.", answer: "Yes" },
-        { text: "With the expedited air-freight option, NordicCell's effective unit cost for 2,000 units meets the Product Lead's cost requirement.", answer: "No" },
-        { text: "VoltaTech offers the lowest effective unit cost for a 2,000-unit order among the three suppliers.", answer: "No" }
-      ],
-      explanation: "1) Yes: Helios costs $155 × 0.90 = $139.50 (≤ $145), defect 1.2% (< 1.5%), lead 5 wks (≤ 6). 2) No: NordicCell discounted = $150 × 0.95 = $142.50, plus $6,000 / 2,000 = $3.00 → $145.50 (> $145). 3) No: VoltaTech is $140, whereas Helios Corp is $139.50."
-    }
-  ]
-};
-
-/* ============================================================================
-   2. APP STATE & CONFIG
-   ============================================================================ */
-const SECTION_META = {
-  Q:  { name: "Quantitative Reasoning", short: "Quant", fullCount: 21, fullSec: 45 * 60, demoSec: 11 * 60, badge: "badge-q" },
-  V:  { name: "Verbal Reasoning",       short: "Verbal", fullCount: 23, fullSec: 45 * 60, demoSec: 10 * 60, badge: "badge-v" },
-  DI: { name: "Data Insights",          short: "Data Insights", fullCount: 20, fullSec: 45 * 60, demoSec: 11 * 60, badge: "badge-di" }
-};
-
-const OFFICIAL_ORDERS = [
-  ["Q", "V", "DI"], ["Q", "DI", "V"],
-  ["V", "Q", "DI"], ["V", "DI", "Q"],
-  ["DI", "Q", "V"], ["DI", "V", "Q"]
-];
-
-let bank = structuredClone(DEFAULT_BANK);
-let config = { mode: "demo", orderIdx: 0 };
-
-let exam = null; // Active session state
-let timerInterval = null;
-let breakInterval = null;
-let timerHidden = false;
-let tableSortState = { col: null, asc: true };
-let msrActiveTab = 0;
-
-/* ============================================================================
-   3. HOME & BANK MANAGEMENT
-   ============================================================================ */
-function initHome() {
-  renderOrderGrid();
-  updateBankBanner();
-  renderHistory();
-  makeDraggable(document.getElementById("calc-box"), document.getElementById("calc-drag"));
-  makeDraggable(document.getElementById("scratchpad-box"), document.getElementById("scratch-drag"));
-}
-
-function selectMode(mode) {
-  config.mode = mode;
-  document.getElementById("mode-demo").classList.toggle("selected", mode === "demo");
-  document.getElementById("mode-full").classList.toggle("selected", mode === "full");
-  updateBankBanner();
-}
-
-function renderOrderGrid() {
-  const grid = document.getElementById("order-grid");
-  grid.innerHTML = OFFICIAL_ORDERS.map((ord, idx) => `
-    <div class="option-card ${idx === config.orderIdx ? "selected" : ""}" onclick="selectOrder(${idx})">
-      <strong>Option ${idx + 1}</strong><br/>
-      <span class="muted">${ord.map(s => SECTION_META[s].short).join(" → ")}</span>
-    </div>
-  `).join("");
-}
-
-function selectOrder(idx) {
-  config.orderIdx = idx;
-  renderOrderGrid();
-}
-
-function updateBankBanner() {
-  const qLen = bank.Q.length, vLen = bank.V.length, diLen = bank.DI.length;
-  const el = document.getElementById("bank-warning");
-  if (config.mode === "full" && (qLen < 21 || vLen < 23 || diLen < 20)) {
-    el.className = "alert alert-warn";
-    el.innerHTML = `<strong>Banque chargée :</strong> ${qLen} Quant · ${vLen} Verbal · ${diLen} Data Insights. En mode Complet (45 min/section), l'examen utilisera toutes les questions disponibles. Importe une banque JSON plus large pour atteindre les 21 / 23 / 20 questions officielles.`;
-  } else {
-    el.className = "alert alert-info";
-    el.innerHTML = `<strong>Banque prête :</strong> ${qLen} Quant · ${vLen} Verbal · ${diLen} Data Insights disponibles hors ligne.`;
-  }
-}
-
-function handleImportJSON(evt) {
-  const file = evt.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const data = JSON.parse(reader.result);
-      const nextBank = { Q: [], V: [], DI: [] };
-      if (Array.isArray(data)) {
-        data.forEach(q => { if (nextBank[q.section]) nextBank[q.section].push(q); });
-      } else {
-        ["Q", "V", "DI"].forEach(s => { if (Array.isArray(data[s])) nextBank[s] = data[s]; });
-      }
-      if (!nextBank.Q.length && !nextBank.V.length && !nextBank.DI.length) {
-        throw new Error("Aucune question valide trouvée (clés attendues : Q, V, DI).");
-      }
-      bank = nextBank;
-      updateBankBanner();
-      alert(`Banque importée : ${bank.Q.length} Q, ${bank.V.length} V, ${bank.DI.length} DI.`);
-    } catch (e) {
-      alert("Erreur d'import JSON : " + e.message);
-    }
-    evt.target.value = "";
-  };
-  reader.readAsText(file);
-}
-
-function resetDefaultBank() {
-  bank = structuredClone(DEFAULT_BANK);
-  updateBankBanner();
-}
-
-function downloadTemplateJSON() {
-  downloadFile(JSON.stringify(DEFAULT_BANK, null, 2), "gmat_focus_template.json", "application/json");
-}
-
-function renderHistory() {
-  const list = JSON.parse(localStorage.getItem("gmat_focus_history") || "[]");
-  const container = document.getElementById("history-list");
-  if (!list.length) {
-    container.innerHTML = "Aucune session enregistrée pour le moment.";
-    return;
-  }
-  container.innerHTML = `
-    <table class="review-table">
-      <thead><tr><th>Date</th><th>Mode</th><th>Score global</th><th>Détail sections</th></tr></thead>
-      <tbody>
-        ${list.slice(0, 10).map(h => `
-          <tr>
-            <td>${new Date(h.date).toLocaleString("fr-FR")}</td>
-            <td>${h.mode === "full" ? "Complet" : "Démo"}</td>
-            <td><strong>${h.correct}/${h.total} (${Math.round(100 * h.correct / Math.max(1, h.total))}%)</strong></td>
-            <td>${h.sections.map(s => `${s.code}: ${s.correct}/${s.total}`).join(" · ")}</td>
-          </tr>
-        `).join("")}
-      </tbody>
-    </table>
-  `;
-}
-
-/* ============================================================================
-   4. EXAM ENGINE
-   ============================================================================ */
-function startExam() {
-  const order = OFFICIAL_ORDERS[config.orderIdx];
-  const sections = order.map(code => {
-    const pool = bank[code] || [];
-    const target = config.mode === "full" ? SECTION_META[code].fullCount : 5;
-    const questions = pool.slice(0, target);
-    const totalSec = config.mode === "full" ? SECTION_META[code].fullSec : SECTION_META[code].demoSec;
+    if variant == 2:
+        k = rng.choice([3, 4, 5, 6, 7])
+        s, d = rng.randint(10, 25), rng.randint(2, 9)
+        return {
+            "id": f"DI_DS_{idx}", "section": "DI", "type": "ds", "topic": "Data Sufficiency", "difficulty": 2,
+            "prompt": f"What is the value of {k}x + {k}y?",
+            "statements": [f"(1) x + y = {s}", f"(2) x − y = {d}"],
+            "choices": DS_CHOICES, "correct": 0,
+            "explanation": f"(1) {k}x + {k}y = {k}(x + y) = {k} × {s} = {k*s} (Sufficient). (2) Knowing x − y does not fix x + y (Not sufficient). Answer: A.",
+        }
+    if variant == 3:
+        c = rng.randint(2, 8)
+        return {
+            "id": f"DI_DS_{idx}", "section": "DI", "type": "ds", "topic": "Data Sufficiency", "difficulty": 2,
+            "prompt": "Is x > y?",
+            "statements": ["(1) x² > y²", f"(2) x − y > {c}"],
+            "choices": DS_CHOICES, "correct": 1,
+            "explanation": f"(1) Not sufficient: x = −5, y = 2 satisfies x² > y² with x < y. (2) x − y > {c} > 0 guarantees x > y (Sufficient). Answer: B.",
+        }
+    if variant == 4:
+        m = rng.randint(4, 12)
+        return {
+            "id": f"DI_DS_{idx}", "section": "DI", "type": "ds", "topic": "Data Sufficiency", "difficulty": 3,
+            "prompt": f"If x is a positive integer, is x > {m}?",
+            "statements": [f"(1) x² > {m*m}", f"(2) 2x + 3 > {2*m + 3}"],
+            "choices": DS_CHOICES, "correct": 3,
+            "explanation": f"Since x > 0, (1) x² > {m*m} ⇔ x > {m} (Sufficient), and (2) 2x > {2*m} ⇔ x > {m} (Sufficient). Answer: D.",
+        }
+    if variant == 5:
+        a = rng.randint(2, 6)
+        b = a + rng.randint(2, 5)
+        return {
+            "id": f"DI_DS_{idx}", "section": "DI", "type": "ds", "topic": "Data Sufficiency", "difficulty": 4,
+            "prompt": "Is x > 0?",
+            "statements": [f"(1) x² > {a*a}", f"(2) x < {b}"],
+            "choices": DS_CHOICES, "correct": 4,
+            "explanation": f"Both statements allow x = −{a+1} (negative) and x = {a+1} (positive, since {a+1} < {b}). Together still not sufficient. Answer: E.",
+        }
+    if variant == 6:
+        r = rng.choice([1, 2, 3])
+        return {
+            "id": f"DI_DS_{idx}", "section": "DI", "type": "ds", "topic": "Data Sufficiency", "difficulty": 4,
+            "prompt": "If n is a positive integer, what is the remainder when n is divided by 4?",
+            "statements": ["(1) n is odd", f"(2) n = 8k + {r} for some positive integer k"],
+            "choices": DS_CHOICES, "correct": 1,
+            "explanation": f"(1) Odd numbers leave remainder 1 or 3 mod 4 (Not sufficient). (2) 8k + {r} = 4(2k) + {r}, so the remainder is always {r} (Sufficient). Answer: B.",
+        }
     return {
-      code,
-      questions,
-      answers: questions.map(() => null),
-      initialAnswers: questions.map(() => null),
-      bookmarks: questions.map(() => false),
-      timeSpent: questions.map(() => 0),
-      remainingSec: totalSec,
-      editsUsed: 0,
-      editsLog: [],
-      scratchpad: "",
-      currentIdx: 0,
-      inReviewEdit: false,
-      editingIdx: null
-    };
-  }).filter(s => s.questions.length > 0);
-
-  if (!sections.length) {
-    alert("La banque actuelle est vide.");
-    return;
-  }
-
-  exam = {
-    mode: config.mode,
-    startedAt: Date.now(),
-    sections,
-    secIdx: 0,
-    breakTaken: false,
-    qStartTs: Date.now()
-  };
-
-  launchSection(0);
-}
-
-function currentSec() { return exam.sections[exam.secIdx]; }
-
-function launchSection(idx) {
-  exam.secIdx = idx;
-  const sec = currentSec();
-  sec.inReviewEdit = false;
-  sec.editingIdx = null;
-  document.getElementById("scratchpad-area").value = sec.scratchpad;
-  toggleCalc(false);
-  toggleScratch(false);
-
-  showScreen("screen-exam");
-  document.getElementById("top-exam-tools").classList.remove("hidden");
-  document.getElementById("top-section-pill").classList.remove("hidden");
-  document.getElementById("top-progress-pill").classList.remove("hidden");
-  document.getElementById("exam-footer").classList.remove("hidden");
-  document.getElementById("btn-calc").classList.toggle("hidden", sec.code !== "DI");
-
-  exam.qStartTs = Date.now();
-  startSectionTimer();
-  renderQuestion();
-}
-
-function startSectionTimer() {
-  clearInterval(timerInterval);
-  updateTimerUI();
-  timerInterval = setInterval(() => {
-    const sec = currentSec();
-    sec.remainingSec = Math.max(0, sec.remainingSec - 1);
-    updateTimerUI();
-    if (sec.remainingSec <= 0) {
-      clearInterval(timerInterval);
-      recordCurrentQuestionTime();
-      alert(`Temps écoulé pour ${SECTION_META[sec.code].name} !`);
-      finishSection();
+        "id": f"DI_DS_{idx}", "section": "DI", "type": "ds", "topic": "Data Sufficiency", "difficulty": 5,
+        "prompt": "If x and y are integers, is x + y odd?",
+        "statements": ["(1) x · y is even", "(2) x + 2y is even"],
+        "choices": DS_CHOICES, "correct": 4,
+        "explanation": "From (2), since 2y is always even, x must be even. That automatically makes x · y even in (1) regardless of whether y is even or odd. Thus x + y can be even or odd. Answer: E.",
     }
-  }, 1000);
-}
 
-function updateTimerUI() {
-  const sec = currentSec();
-  const el = document.getElementById("top-timer");
-  el.textContent = timerHidden ? "Chrono masqué" : formatTime(sec.remainingSec);
-  el.classList.toggle("low", sec.remainingSec <= 120);
-}
 
-document.getElementById("top-timer").addEventListener("click", () => {
-  timerHidden = !timerHidden;
-  if (exam) updateTimerUI();
-});
+def gen_table(idx: int, rng: random.Random) -> dict:
+    chosen = rng.sample(CITIES, 6)
+    rows = []
+    revs = rng.sample([round(x * 0.4, 1) for x in range(20, 48)], 6)
+    orders = rng.sample(list(range(45, 115, 3)), 6)
+    ontimes = rng.sample([round(86.0 + x * 0.5, 1) for x in range(24)], 6)
 
-document.getElementById("btn-calc").addEventListener("click", () => toggleCalc());
-document.getElementById("btn-scratch").addEventListener("click", () => toggleScratch());
-document.getElementById("btn-bookmark").addEventListener("click", () => {
-  const sec = currentSec();
-  const qIdx = sec.inReviewEdit ? sec.editingIdx : sec.currentIdx;
-  sec.bookmarks[qIdx] = !sec.bookmarks[qIdx];
-  updateBookmarkBtn(qIdx);
-});
-document.getElementById("scratchpad-area").addEventListener("input", e => {
-  if (exam) currentSec().scratchpad = e.target.value;
-});
+    for i in range(6):
+        rev = revs[i]
+        margin = rng.uniform(0.18, 0.34)
+        cost = round(rev * (1 - margin), 1)
+        rows.append([chosen[i], rev, cost, orders[i], ontimes[i]])
 
-function updateBookmarkBtn(qIdx) {
-  const active = currentSec().bookmarks[qIdx];
-  const btn = document.getElementById("btn-bookmark");
-  btn.classList.toggle("active", active);
-  btn.textContent = active ? "★ Marqué" : "☆ Marque-page";
-}
+    max_rev_row = max(rows, key=lambda r: r[1])
+    max_ord_row = max(rows, key=lambda r: r[3])
+    s1_ans = "Yes" if max_rev_row[0] == max_ord_row[0] else "No"
 
-function recordCurrentQuestionTime() {
-  const sec = currentSec();
-  const qIdx = sec.inReviewEdit ? sec.editingIdx : sec.currentIdx;
-  if (qIdx == null) return;
-  const elapsed = Math.round((Date.now() - exam.qStartTs) / 1000);
-  sec.timeSpent[qIdx] += Math.max(0, elapsed);
-  exam.qStartTs = Date.now();
-}
+    sorted_ot = sorted(r[4] for r in rows)
+    median_ot = (sorted_ot[2] + sorted_ot[3]) / 2
+    delta = rng.choice([-0.8, 0.8])
+    thresh_ot = round(median_ot + delta, 1)
+    s2_ans = "Yes" if median_ot > thresh_ot else "No"
 
-/* ============================================================================
-   5. QUESTION RENDERING (ALL 8 FORMATS)
-   ============================================================================ */
-function renderQuestion() {
-  const sec = currentSec();
-  const qIdx = sec.inReviewEdit ? sec.editingIdx : sec.currentIdx;
-  const q = sec.questions[qIdx];
-  tableSortState = { col: null, asc: true };
-  msrActiveTab = 0;
+    # Statement 3: margin threshold on top-2 revenue rows
+    top2 = sorted(rows, key=lambda r: r[1], reverse=True)[:2]
+    margins = [(r[1] - r[2]) / r[1] * 100 for r in top2]
+    min_m = min(margins)
+    thresh_m = round(min_m + rng.choice([-2.5, 2.5]), 1)
+    s3_ans = "Yes" if all(m >= thresh_m for m in margins) else "No"
 
-  document.getElementById("top-section-pill").textContent = SECTION_META[sec.code].name;
-  document.getElementById("top-progress-pill").textContent = `Question ${qIdx + 1} / ${sec.questions.length}`;
-  updateBookmarkBtn(qIdx);
-
-  const editBanner = document.getElementById("edit-banner");
-  const backBtn = document.getElementById("btn-back-review");
-  const nextBtn = document.getElementById("btn-next");
-  const hint = document.getElementById("footer-hint");
-
-  if (sec.inReviewEdit) {
-    const left = 3 - sec.editsUsed;
-    editBanner.classList.remove("hidden");
-    editBanner.innerHTML = `<strong>Mode Review &amp; Edit :</strong> ${left} modification(s) restante(s) sur cette section.`;
-    backBtn.classList.remove("hidden");
-    nextBtn.textContent = left > 0 ? "Enregistrer la modification" : "Quota atteint (3/3)";
-    hint.textContent = "Toute modification différente de ta réponse initiale consomme 1 crédit.";
-  } else {
-    editBanner.classList.add("hidden");
-    backBtn.classList.add("hidden");
-    nextBtn.textContent = qIdx === sec.questions.length - 1 ? "Passer à Review & Edit" : "Suivant →";
-    hint.textContent = "Règle GMAT Focus : tu pourras revoir et modifier jusqu'à 3 réponses en fin de section.";
-  }
-
-  const container = document.getElementById("question-container");
-  const headerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-      <span class="badge ${SECTION_META[sec.code].badge}">${escapeHTML(q.topic || q.type.toUpperCase())}</span>
-      <span class="muted" style="font-size:0.82rem;">ID: ${escapeHTML(q.id)}</span>
-    </div>
-  `;
-
-  if (q.type === "ps" || q.type === "cr" || q.type === "ds") {
-    const passageHTML = q.passage ? `<p style="margin-bottom:14px;">${escapeHTML(q.passage)}</p>` : "";
-    const stmtsHTML = q.statements ? `<div class="passage-box" style="margin:12px 0;">${q.statements.map(s => `<p style="margin:6px 0;"><strong>${escapeHTML(s)}</strong></p>`).join("")}</div>` : "";
-    container.innerHTML = headerHTML + passageHTML + `<p><strong>${escapeHTML(q.prompt)}</strong></p>` + stmtsHTML + renderRadioChoices(q, sec.answers[qIdx]);
-  } else if (q.type === "rc") {
-    container.innerHTML = headerHTML + `
-      <div class="split-layout">
-        <div class="passage-box">${escapeHTML(q.passage).replace(/\n\n/g, "</p><p>")}</div>
-        <div>
-          <p><strong>${escapeHTML(q.prompt)}</strong></p>
-          ${renderRadioChoices(q, sec.answers[qIdx])}
-        </div>
-      </div>
-    `;
-  } else if (q.type === "table") {
-    container.innerHTML = headerHTML + `
-      <p><strong>${escapeHTML(q.prompt)}</strong></p>
-      <div id="di-table-wrap"></div>
-      ${renderYesNoStatements(q, sec.answers[qIdx])}
-    `;
-    renderSortableTable(q);
-  } else if (q.type === "graph") {
-    container.innerHTML = headerHTML + `
-      <div class="split-layout">
-        <div class="passage-box" style="text-align:center;">${renderBarChartSVG(q.chartData)}</div>
-        <div>
-          <p><strong>${escapeHTML(q.prompt)}</strong></p>
-          ${renderGraphDropdowns(q, sec.answers[qIdx])}
-        </div>
-      </div>
-    `;
-  } else if (q.type === "twopart") {
-    container.innerHTML = headerHTML + `
-      <p><strong>${escapeHTML(q.prompt)}</strong></p>
-      ${renderTwoPartMatrix(q, sec.answers[qIdx])}
-    `;
-  } else if (q.type === "msr") {
-    container.innerHTML = headerHTML + `
-      <div class="split-layout">
-        <div>
-          <div class="msr-tabs" id="msr-tabs"></div>
-          <div class="passage-box" id="msr-content"></div>
-        </div>
-        <div>
-          <p><strong>${escapeHTML(q.prompt)}</strong></p>
-          ${renderYesNoStatements(q, sec.answers[qIdx])}
-        </div>
-      </div>
-    `;
-    renderMSRTabs(q);
-  }
-
-  updateNextButtonState();
-}
-
-function renderRadioChoices(q, currentAns) {
-  const letters = ["A", "B", "C", "D", "E"];
-  return `<div class="choice-list">${q.choices.map((c, i) => `
-    <label class="choice-item ${currentAns === i ? "selected" : ""}" onclick="setSingleAnswer(${i})">
-      <input type="radio" name="qchoice" ${currentAns === i ? "checked" : ""} />
-      <span><strong>${letters[i]}.</strong> ${escapeHTML(c)}</span>
-    </label>
-  `).join("")}</div>`;
-}
-
-function setSingleAnswer(idx) {
-  const sec = currentSec();
-  const qIdx = sec.inReviewEdit ? sec.editingIdx : sec.currentIdx;
-  sec.answers[qIdx] = idx;
-  document.querySelectorAll(".choice-item").forEach((el, i) => {
-    el.classList.toggle("selected", i === idx);
-    el.querySelector("input").checked = (i === idx);
-  });
-  updateNextButtonState();
-}
-
-function renderSortableTable(q) {
-  const rows = [...q.rows];
-  if (tableSortState.col !== null) {
-    const c = tableSortState.col;
-    rows.sort((a, b) => {
-      const va = a[c], vb = b[c];
-      const cmp = typeof va === "number" ? va - vb : String(va).localeCompare(String(vb));
-      return tableSortState.asc ? cmp : -cmp;
-    });
-  }
-  document.getElementById("di-table-wrap").innerHTML = `
-    <table class="di-table">
-      <thead><tr>
-        ${q.columns.map((col, idx) => {
-          const arrow = tableSortState.col === idx ? (tableSortState.asc ? " ▲" : " ▼") : " ⇅";
-          return `<th onclick="sortDITable(${idx})">${escapeHTML(col)}${arrow}</th>`;
-        }).join("")}
-      </tr></thead>
-      <tbody>
-        ${rows.map(r => `<tr>${r.map(v => `<td>${escapeHTML(String(v))}</td>`).join("")}</tr>`).join("")}
-      </tbody>
-    </table>
-  `;
-}
-
-function sortDITable(colIdx) {
-  const sec = currentSec();
-  const q = sec.questions[sec.inReviewEdit ? sec.editingIdx : sec.currentIdx];
-  if (tableSortState.col === colIdx) tableSortState.asc = !tableSortState.asc;
-  else { tableSortState.col = colIdx; tableSortState.asc = true; }
-  renderSortableTable(q);
-}
-
-function renderYesNoStatements(q, currentAns) {
-  const ans = Array.isArray(currentAns) ? currentAns : q.subStatements.map(() => null);
-  return `
-    <table class="stmt-table">
-      <thead><tr><th>Yes</th><th>No</th><th style="text-align:left;">Statement</th></tr></thead>
-      <tbody>
-        ${q.subStatements.map((s, i) => `
-          <tr>
-            <td class="center"><input type="radio" name="stmt_${i}" ${ans[i] === "Yes" ? "checked" : ""} onchange="setStmtAnswer(${i}, 'Yes')" /></td>
-            <td class="center"><input type="radio" name="stmt_${i}" ${ans[i] === "No" ? "checked" : ""} onchange="setStmtAnswer(${i}, 'No')" /></td>
-            <td>${escapeHTML(s.text)}</td>
-          </tr>
-        `).join("")}
-      </tbody>
-    </table>
-  `;
-}
-
-function setStmtAnswer(stmtIdx, val) {
-  const sec = currentSec();
-  const qIdx = sec.inReviewEdit ? sec.editingIdx : sec.currentIdx;
-  const q = sec.questions[qIdx];
-  if (!Array.isArray(sec.answers[qIdx])) sec.answers[qIdx] = q.subStatements.map(() => null);
-  sec.answers[qIdx][stmtIdx] = val;
-  updateNextButtonState();
-}
-
-function renderBarChartSVG(d) {
-  const W = 420, H = 250, padL = 42, padB = 40, padT = 32, padR = 16;
-  const chartW = W - padL - padR, chartH = H - padT - padB;
-  const groupW = chartW / d.labels.length;
-  const barW = groupW * 0.32;
-  let gridLines = "";
-  for (let v = 0; v <= d.yMax; v += 10) {
-    const y = padT + chartH - (v / d.yMax) * chartH;
-    gridLines += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" />`;
-    gridLines += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#475569">${v}</text>`;
-  }
-  let bars = "";
-  d.labels.forEach((lbl, i) => {
-    const gx = padL + i * groupW + groupW * 0.15;
-    const hA = (d.seriesA.values[i] / d.yMax) * chartH;
-    const hB = (d.seriesB.values[i] / d.yMax) * chartH;
-    const yA = padT + chartH - hA;
-    const yB = padT + chartH - hB;
-    bars += `<rect x="${gx}" y="${yA}" width="${barW}" height="${hA}" fill="${d.seriesA.color}" rx="2" />`;
-    bars += `<text x="${gx + barW/2}" y="${yA - 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${d.seriesA.color}">${d.seriesA.values[i]}</text>`;
-    bars += `<rect x="${gx + barW + 4}" y="${yB}" width="${barW}" height="${hB}" fill="${d.seriesB.color}" rx="2" />`;
-    bars += `<text x="${gx + barW + 4 + barW/2}" y="${yB - 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${d.seriesB.color}">${d.seriesB.values[i]}</text>`;
-    bars += `<text x="${gx + barW + 2}" y="${H - 18}" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">${lbl}</text>`;
-  });
-  return `
-    <svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:440px;">
-      ${gridLines}
-      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + chartH}" stroke="#64748b" />
-      <line x1="${padL}" y1="${padT + chartH}" x2="${W - padR}" y2="${padT + chartH}" stroke="#64748b" />
-      ${bars}
-      <rect x="${padL}" y="8" width="12" height="12" fill="${d.seriesA.color}" rx="2" />
-      <text x="${padL + 16}" y="18" font-size="11" font-weight="600" fill="#0f172a">${escapeHTML(d.seriesA.name)}</text>
-      <rect x="${padL + 125}" y="8" width="12" height="12" fill="${d.seriesB.color}" rx="2" />
-      <text x="${padL + 141}" y="18" font-size="11" font-weight="600" fill="#0f172a">${escapeHTML(d.seriesB.name)}</text>
-    </svg>
-  `;
-}
-
-function renderGraphDropdowns(q, currentAns) {
-  const ans = Array.isArray(currentAns) ? currentAns : q.dropdowns.map(() => "");
-  return q.dropdowns.map((dd, i) => `
-    <p style="margin:14px 0;">
-      ${escapeHTML(dd.prefix)}
-      <select class="inline-select" onchange="setGraphAnswer(${i}, this.value)">
-        <option value="">-- Choisir --</option>
-        ${dd.options.map(opt => `<option value="${escapeHTML(opt)}" ${ans[i] === opt ? "selected" : ""}>${escapeHTML(opt)}</option>`).join("")}
-      </select>
-      ${escapeHTML(dd.suffix)}
-    </p>
-  `).join("");
-}
-
-function setGraphAnswer(ddIdx, val) {
-  const sec = currentSec();
-  const qIdx = sec.inReviewEdit ? sec.editingIdx : sec.currentIdx;
-  const q = sec.questions[qIdx];
-  if (!Array.isArray(sec.answers[qIdx])) sec.answers[qIdx] = q.dropdowns.map(() => "");
-  sec.answers[qIdx][ddIdx] = val;
-  updateNextButtonState();
-}
-
-function renderTwoPartMatrix(q, currentAns) {
-  const ans = Array.isArray(currentAns) ? currentAns : [null, null];
-  return `
-    <table class="stmt-table">
-      <thead><tr><th>${escapeHTML(q.colHeaders[0])}</th><th>${escapeHTML(q.colHeaders[1])}</th><th style="text-align:left;">Valeur</th></tr></thead>
-      <tbody>
-        ${q.rows.map((r, i) => `
-          <tr>
-            <td class="center"><input type="radio" name="tp_0" ${ans[0] === i ? "checked" : ""} onchange="setTwoPartAnswer(0, ${i})" /></td>
-            <td class="center"><input type="radio" name="tp_1" ${ans[1] === i ? "checked" : ""} onchange="setTwoPartAnswer(1, ${i})" /></td>
-            <td><strong>${escapeHTML(r)}</strong></td>
-          </tr>
-        `).join("")}
-      </tbody>
-    </table>
-  `;
-}
-
-function setTwoPartAnswer(col, rowIdx) {
-  const sec = currentSec();
-  const qIdx = sec.inReviewEdit ? sec.editingIdx : sec.currentIdx;
-  if (!Array.isArray(sec.answers[qIdx])) sec.answers[qIdx] = [null, null];
-  sec.answers[qIdx][col] = rowIdx;
-  updateNextButtonState();
-}
-
-function renderMSRTabs(q) {
-  document.getElementById("msr-tabs").innerHTML = q.tabs.map((t, i) => `
-    <button class="msr-tab ${i === msrActiveTab ? "active" : ""}" onclick="switchMSRTab(${i})">${escapeHTML(t.title)}</button>
-  `).join("");
-  document.getElementById("msr-content").innerHTML = q.tabs[msrActiveTab].html;
-}
-
-function switchMSRTab(idx) {
-  msrActiveTab = idx;
-  const sec = currentSec();
-  const q = sec.questions[sec.inReviewEdit ? sec.editingIdx : sec.currentIdx];
-  renderMSRTabs(q);
-}
-
-/* ============================================================================
-   6. ANSWER COMPLETENESS, NEXT, AND REVIEW & EDIT (MAX 3 EDITS)
-   ============================================================================ */
-function isAnswerComplete(q, ans) {
-  if (ans === null || ans === undefined) return false;
-  if (q.type === "ps" || q.type === "cr" || q.type === "rc" || q.type === "ds") return typeof ans === "number";
-  if (q.type === "table" || q.type === "msr") return Array.isArray(ans) && ans.length === q.subStatements.length && ans.every(v => v === "Yes" || v === "No");
-  if (q.type === "graph") return Array.isArray(ans) && ans.length === q.dropdowns.length && ans.every(v => v !== "");
-  if (q.type === "twopart") return Array.isArray(ans) && ans[0] !== null && ans[1] !== null;
-  return false;
-}
-
-function isAnswerCorrect(q, ans) {
-  if (!isAnswerComplete(q, ans)) return false;
-  if (q.type === "ps" || q.type === "cr" || q.type === "rc" || q.type === "ds") return ans === q.correct;
-  if (q.type === "table" || q.type === "msr") return q.subStatements.every((s, i) => ans[i] === s.answer);
-  if (q.type === "graph") return q.dropdowns.every((d, i) => ans[i] === d.answer);
-  if (q.type === "twopart") return ans[0] === q.correct[0] && ans[1] === q.correct[1];
-  return false;
-}
-
-function updateNextButtonState() {
-  const sec = currentSec();
-  const qIdx = sec.inReviewEdit ? sec.editingIdx : sec.currentIdx;
-  const q = sec.questions[qIdx];
-  const btn = document.getElementById("btn-next");
-  if (sec.inReviewEdit) {
-    const changed = JSON.stringify(sec.answers[qIdx]) !== JSON.stringify(sec.savedBeforeEdit);
-    btn.disabled = !isAnswerComplete(q, sec.answers[qIdx]) || !changed || sec.editsUsed >= 3;
-  } else {
-    btn.disabled = !isAnswerComplete(q, sec.answers[qIdx]);
-  }
-}
-
-function handleNext() {
-  recordCurrentQuestionTime();
-  const sec = currentSec();
-
-  if (sec.inReviewEdit) {
-    const idx = sec.editingIdx;
-    const q = sec.questions[idx];
-    const changed = JSON.stringify(sec.answers[idx]) !== JSON.stringify(sec.savedBeforeEdit);
-    if (changed && sec.editsUsed < 3) {
-      sec.editsUsed++;
-      sec.editsLog.push({
-        qId: q.id,
-        fromCorrect: isAnswerCorrect(q, sec.savedBeforeEdit),
-        toCorrect: isAnswerCorrect(q, sec.answers[idx])
-      });
+    diff = rng.choice([2, 3, 4, 5])
+    return {
+        "id": f"DI_TBL_{idx}", "section": "DI", "type": "table", "topic": "Table Analysis", "difficulty": diff,
+        "prompt": "The table below shows quarterly operational data for 6 regional hubs. Click any column header to sort. Select Yes if the statement is verified as true from the table; otherwise select No.",
+        "columns": ["Hub", "Revenue ($M)", "Cost ($M)", "Orders (k)", "On-Time (%)"],
+        "rows": rows,
+        "subStatements": [
+            {"text": "The hub with the highest Revenue also recorded the highest number of Orders.", "answer": s1_ans},
+            {"text": f"The median On-Time (%) across the 6 hubs is strictly greater than {thresh_ot}%.", "answer": s2_ans},
+            {"text": f"Both of the two highest-Revenue hubs achieved a profit margin ((Revenue − Cost) / Revenue) of at least {thresh_m}%.", "answer": s3_ans},
+        ],
+        "explanation": (
+            f"1) {s1_ans}: Highest Revenue is {max_rev_row[0]} (${max_rev_row[1]}M); highest Orders is {max_ord_row[0]} ({max_ord_row[3]}k). "
+            f"2) {s2_ans}: Median On-Time = ({sorted_ot[2]} + {sorted_ot[3]}) / 2 = {median_ot:.2f}% vs {thresh_ot}%. "
+            f"3) {s3_ans}: Top-2 hubs are {top2[0][0]} ({margins[0]:.1f}%) and {top2[1][0]} ({margins[1]:.1f}%) vs {thresh_m}%."
+        ),
     }
-    returnToReview(true);
-    return;
-  }
 
-  // Save initial submitted answer
-  sec.initialAnswers[sec.currentIdx] = structuredClone(sec.answers[sec.currentIdx]);
 
-  if (sec.currentIdx < sec.questions.length - 1) {
-    sec.currentIdx++;
-    renderQuestion();
-  } else {
-    openReviewScreen();
-  }
-}
+def gen_graph(idx: int, rng: random.Random) -> dict:
+    q1_a = rng.choice([20, 25, 40])
+    pct_inc = rng.choice([40, 60, 80, 100, 120, 140])
+    q4_a = int(q1_a * (1 + pct_inc / 100))
+    q2_a = rng.randint(q1_a + 2, max(q1_a + 4, q4_a - 4))
+    q3_a = rng.randint(q2_a, max(q2_a + 2, q4_a - 2))
+    vals_a = [q1_a, q2_a, q3_a, q4_a]
+    vals_b = [rng.randint(20, 55) for _ in range(4)]
 
-function openReviewScreen() {
-  const sec = currentSec();
-  sec.inReviewEdit = true;
-  sec.editingIdx = null;
-  showScreen("screen-review");
-  document.getElementById("exam-footer").classList.add("hidden");
-  document.getElementById("review-section-name").textContent = SECTION_META[sec.code].name;
-  document.getElementById("review-edits-left").textContent = 3 - sec.editsUsed;
+    sum_a, sum_b = sum(vals_a), sum(vals_b)
+    share_a = round(100 * sum_a / (sum_a + sum_b), 1)
+    y_max = int(((max(vals_a + vals_b) // 10) + 2) * 10)
 
-  const tbody = document.getElementById("review-tbody");
-  tbody.innerHTML = sec.questions.map((q, i) => {
-    const edited = sec.editsLog.some(e => e.qId === q.id);
-    return `
-      <tr>
-        <td><strong>${i + 1}</strong></td>
-        <td>${escapeHTML(q.topic || q.type.toUpperCase())}</td>
-        <td>${edited ? '<span class="badge badge-di">Modifiée</span>' : "Répondue"}</td>
-        <td>${sec.bookmarks[i] ? "★ Marqué" : "—"}</td>
-        <td>${formatTime(sec.timeSpent[i])}</td>
-        <td><button class="btn btn-outline btn-sm" onclick="editQuestionFromReview(${i})">Revoir</button></td>
-      </tr>
-    `;
-  }).join("");
-}
+    opts1 = sorted({str(pct_inc), str(pct_inc + 20), str(max(10, pct_inc - 20)), str(pct_inc + 40)})
+    opts2 = sorted({
+        f"{share_a:.1f}",
+        f"{max(5.0, share_a - 4.2):.1f}",
+        f"{min(95.0, share_a + 4.2):.1f}",
+        f"{min(95.0, share_a + 8.5):.1f}",
+    })
 
-function editQuestionFromReview(idx) {
-  const sec = currentSec();
-  sec.editingIdx = idx;
-  sec.savedBeforeEdit = structuredClone(sec.answers[idx]);
-  exam.qStartTs = Date.now();
-  showScreen("screen-exam");
-  document.getElementById("exam-footer").classList.remove("hidden");
-  renderQuestion();
-}
-
-function returnToReview(saved) {
-  const sec = currentSec();
-  if (!saved && sec.editingIdx !== null) {
-    sec.answers[sec.editingIdx] = structuredClone(sec.savedBeforeEdit);
-  }
-  openReviewScreen();
-}
-
-/* ============================================================================
-   7. SECTION TRANSITION, BREAK, AND RESULTS
-   ============================================================================ */
-function finishSection() {
-  clearInterval(timerInterval);
-  toggleCalc(false);
-  toggleScratch(false);
-
-  if (exam.secIdx < exam.sections.length - 1) {
-    const done = SECTION_META[currentSec().code].name;
-    const next = SECTION_META[exam.sections[exam.secIdx + 1].code].name;
-    showScreen("screen-break");
-    document.getElementById("top-exam-tools").classList.add("hidden");
-    document.getElementById("exam-footer").classList.add("hidden");
-    document.getElementById("break-title").textContent = `Section terminée : ${done}`;
-    document.getElementById("break-desc").textContent = `Prochaine section : ${next}. Tu as droit à une seule pause optionnelle de 10 minutes sur l'ensemble de l'examen.`;
-    document.getElementById("break-timer-display").classList.add("hidden");
-    document.getElementById("btn-take-break").classList.toggle("hidden", exam.breakTaken);
-  } else {
-    finalizeExam();
-  }
-}
-
-function startOptionalBreak() {
-  exam.breakTaken = true;
-  document.getElementById("btn-take-break").classList.add("hidden");
-  const display = document.getElementById("break-timer-display");
-  display.classList.remove("hidden");
-  let secLeft = 10 * 60;
-  display.textContent = formatTime(secLeft);
-  clearInterval(breakInterval);
-  breakInterval = setInterval(() => {
-    secLeft--;
-    display.textContent = formatTime(secLeft);
-    if (secLeft <= 0) {
-      clearInterval(breakInterval);
-      startNextSection();
+    diff = rng.choice([1, 2, 3, 4])
+    return {
+        "id": f"DI_GRP_{idx}", "section": "DI", "type": "graph", "topic": "Graphics Interpretation", "difficulty": diff,
+        "prompt": "The chart displays quarterly unit sales (in thousands) for Division Alpha and Division Beta. Use the chart to complete both statements.",
+        "chartData": {
+            "labels": ["Q1", "Q2", "Q3", "Q4"],
+            "seriesA": {"name": "Division Alpha", "values": vals_a, "color": "#0f3d75"},
+            "seriesB": {"name": "Division Beta", "values": vals_b, "color": "#0284c7"},
+            "yMax": y_max,
+        },
+        "dropdowns": [
+            {
+                "prefix": "From Q1 to Q4, Division Alpha's quarterly sales increased by",
+                "suffix": "percent.",
+                "options": opts1,
+                "answer": str(pct_inc),
+            },
+            {
+                "prefix": "Across all four quarters combined, Division Alpha accounted for approximately",
+                "suffix": "percent of total combined sales (Alpha + Beta).",
+                "options": opts2,
+                "answer": f"{share_a:.1f}",
+            },
+        ],
+        "explanation": f"1) ({q4_a} − {q1_a}) / {q1_a} = {pct_inc}%. 2) Alpha = {sum_a}k, Beta = {sum_b}k, Total = {sum_a + sum_b}k → {sum_a}/{sum_a + sum_b} ≈ {share_a:.1f}%.",
     }
-  }, 1000);
-}
 
-function startNextSection() {
-  clearInterval(breakInterval);
-  launchSection(exam.secIdx + 1);
-}
 
-function finalizeExam() {
-  clearInterval(timerInterval);
-  document.getElementById("top-exam-tools").classList.add("hidden");
-  document.getElementById("top-section-pill").classList.add("hidden");
-  document.getElementById("top-progress-pill").classList.add("hidden");
-  document.getElementById("exam-footer").classList.add("hidden");
+def gen_twopart(idx: int, rng: random.Random) -> dict:
+    pool_vals = [3, 4, 5, 6, 7, 8, 9, 10]
+    x, y = rng.sample(pool_vals, 2)
+    r1, r2 = rng.choice([(50, 30), (60, 35), (45, 25), (70, 40), (80, 50)])
+    budget = (x + y) * 1000
+    leads = r1 * x + r2 * y
 
-  let totalQ = 0, totalCorrect = 0, totalTime = 0, totalNetEdit = 0;
-  const secStats = exam.sections.map(sec => {
-    let correct = 0, time = 0;
-    sec.questions.forEach((q, i) => {
-      if (isAnswerCorrect(q, sec.answers[i])) correct++;
-      time += sec.timeSpent[i];
-    });
-    const netEdit = sec.editsLog.reduce((acc, e) => acc + (e.toCorrect ? 1 : 0) - (e.fromCorrect ? 1 : 0), 0);
-    totalQ += sec.questions.length;
-    totalCorrect += correct;
-    totalTime += time;
-    totalNetEdit += netEdit;
-    return { code: sec.code, name: SECTION_META[sec.code].short, total: sec.questions.length, correct, time, edits: sec.editsLog.length, netEdit };
-  });
+    distractors = [v for v in pool_vals if v not in (x, y)]
+    chosen = sorted([x, y] + rng.sample(distractors, 3))
+    rows = [f"${v:,}" for v in [c * 1000 for c in chosen]]
+    ix, iy = chosen.index(x), chosen.index(y)
 
-  // Save to localStorage
-  const hist = JSON.parse(localStorage.getItem("gmat_focus_history") || "[]");
-  hist.unshift({ date: Date.now(), mode: exam.mode, correct: totalCorrect, total: totalQ, sections: secStats });
-  localStorage.setItem("gmat_focus_history", JSON.stringify(hist.slice(0, 30)));
-
-  document.getElementById("results-summary").innerHTML = `
-    <div class="stat-card">
-      <div class="muted">Précision globale</div>
-      <div class="stat-val">${totalCorrect} / ${totalQ} (${Math.round(100 * totalCorrect / Math.max(1, totalQ))}%)</div>
-    </div>
-    <div class="stat-card">
-      <div class="muted">Temps moyen / question</div>
-      <div class="stat-val">${formatTime(Math.round(totalTime / Math.max(1, totalQ)))}</div>
-    </div>
-    <div class="stat-card">
-      <div class="muted">Impact net Review &amp; Edit</div>
-      <div class="stat-val">${totalNetEdit > 0 ? "+" + totalNetEdit : totalNetEdit}</div>
-    </div>
-  `;
-
-  document.getElementById("results-sections").innerHTML = secStats.map(s => `
-    <div class="stat-card" style="text-align:left;">
-      <span class="badge ${SECTION_META[s.code].badge}">${s.name}</span>
-      <div style="font-size:1.25rem; font-weight:800; margin-top:6px;">${s.correct}/${s.total} (${Math.round(100 * s.correct / s.total)}%)</div>
-      <div class="muted">Moy. ${formatTime(Math.round(s.time / s.total))}/Q · ${s.edits} modif(s) (impact ${s.netEdit >= 0 ? "+" + s.netEdit : s.netEdit})</div>
-    </div>
-  `).join("");
-
-  showScreen("screen-results");
-  renderResultsList("all");
-}
-
-function renderResultsList(filter) {
-  const rows = [];
-  exam.sections.forEach(sec => {
-    sec.questions.forEach((q, i) => {
-      const ok = isAnswerCorrect(q, sec.answers[i]);
-      const bm = sec.bookmarks[i];
-      if (filter === "wrong" && ok) return;
-      if (filter === "bookmarked" && !bm) return;
-      rows.push({ sec, q, i, ok, bm });
-    });
-  });
-
-  const el = document.getElementById("results-list");
-  if (!rows.length) {
-    el.innerHTML = `<p class="muted">Aucune question dans ce filtre.</p>`;
-    return;
-  }
-
-  el.innerHTML = rows.map(({ sec, q, i, ok, bm }) => `
-    <div style="border:1px solid var(--border); border-radius:6px; padding:14px; margin-bottom:10px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-        <div>
-          <span class="badge ${SECTION_META[sec.code].badge}">${SECTION_META[sec.code].short} #${i + 1}</span>
-          <strong>${escapeHTML(q.topic || q.type.toUpperCase())}</strong>
-          ${bm ? '<span class="badge" style="background:#fef3c7;color:#92400e;">★ Marqué</span>' : ""}
-        </div>
-        <div>
-          <span class="muted" style="margin-right:8px;">⏱ ${formatTime(sec.timeSpent[i])}</span>
-          <span class="${ok ? "status-ok" : "status-ko"}">${ok ? "Correct" : "Incorrect"}</span>
-        </div>
-      </div>
-      <p style="margin:10px 0 6px;">${escapeHTML(q.prompt)}</p>
-      <div class="muted">
-        <strong>Ta réponse :</strong> ${escapeHTML(formatAnswer(q, sec.answers[i]))} &nbsp;|&nbsp;
-        <strong>Attendu :</strong> ${escapeHTML(formatCorrectAnswer(q))}
-      </div>
-      ${q.explanation ? `<div class="expl-box"><strong>Explication :</strong> ${escapeHTML(q.explanation)}</div>` : ""}
-    </div>
-  `).join("");
-}
-
-function formatAnswer(q, ans) {
-  if (ans === null || ans === undefined) return "Aucune";
-  const letters = ["A", "B", "C", "D", "E"];
-  if (q.type === "ps" || q.type === "cr" || q.type === "rc" || q.type === "ds") return `${letters[ans]} (${q.choices[ans]})`;
-  if (q.type === "table" || q.type === "msr" || q.type === "graph") return ans.join(" / ");
-  if (q.type === "twopart") return `${q.colHeaders[0]}: ${q.rows[ans[0]]}, ${q.colHeaders[1]}: ${q.rows[ans[1]]}`;
-  return String(ans);
-}
-
-function formatCorrectAnswer(q) {
-  const letters = ["A", "B", "C", "D", "E"];
-  if (q.type === "ps" || q.type === "cr" || q.type === "rc" || q.type === "ds") return `${letters[q.correct]} (${q.choices[q.correct]})`;
-  if (q.type === "table" || q.type === "msr") return q.subStatements.map(s => s.answer).join(" / ");
-  if (q.type === "graph") return q.dropdowns.map(d => d.answer).join(" / ");
-  if (q.type === "twopart") return `${q.colHeaders[0]}: ${q.rows[q.correct[0]]}, ${q.colHeaders[1]}: ${q.rows[q.correct[1]]}`;
-  return "";
-}
-
-function buildErrorLogData() {
-  const out = [];
-  exam.sections.forEach(sec => {
-    sec.questions.forEach((q, i) => {
-      out.push({
-        section: sec.code,
-        id: q.id,
-        topic: q.topic || q.type,
-        correct: isAnswerCorrect(q, sec.answers[i]),
-        bookmarked: sec.bookmarks[i],
-        time_sec: sec.timeSpent[i],
-        user_answer: formatAnswer(q, sec.answers[i]),
-        expected_answer: formatCorrectAnswer(q),
-        prompt: q.prompt
-      });
-    });
-  });
-  return out;
-}
-
-function exportErrorLogCSV() {
-  const rows = buildErrorLogData();
-  const headers = ["section", "id", "topic", "correct", "bookmarked", "time_sec", "user_answer", "expected_answer", "prompt"];
-  const esc = v => `"${String(v).replace(/"/g, '""')}"`;
-  const csv = "\uFEFF" + [headers.join(","), ...rows.map(r => headers.map(h => esc(r[h])).join(","))].join("\n");
-  downloadFile(csv, "gmat_focus_error_log.csv", "text/csv;charset=utf-8");
-}
-
-function exportErrorLogJSON() {
-  downloadFile(JSON.stringify({ date: new Date().toISOString(), mode: exam.mode, items: buildErrorLogData() }, null, 2), "gmat_focus_error_log.json", "application/json");
-}
-
-/* ============================================================================
-   8. SAFE BASIC CALCULATOR & UI UTILITIES
-   ============================================================================ */
-let calc = { display: "0", prev: null, op: null, reset: false };
-
-function updateCalcDisplay() { document.getElementById("calc-display").textContent = calc.display; }
-
-function calcDigit(d) {
-  if (calc.reset) { calc.display = d === "." ? "0." : d; calc.reset = false; }
-  else if (d === "." && calc.display.includes(".")) return;
-  else calc.display = calc.display === "0" && d !== "." ? d : calc.display + d;
-  updateCalcDisplay();
-}
-
-function compute(a, b, op) {
-  if (op === "+") return a + b;
-  if (op === "-") return a - b;
-  if (op === "*") return a * b;
-  if (op === "/") return b === 0 ? NaN : a / b;
-  return b;
-}
-
-function calcAction(act) {
-  const cur = parseFloat(calc.display);
-  if (act === "C") { calc = { display: "0", prev: null, op: null, reset: false }; }
-  else if (act === "CE") { calc.display = "0"; }
-  else if (act === "SIGN") { calc.display = String(-cur); }
-  else if (act === "SQRT") { calc.display = cur < 0 ? "Erreur" : String(Number(Math.sqrt(cur).toPrecision(10))); calc.reset = true; }
-  else if (act === "=") {
-    if (calc.op !== null && calc.prev !== null) {
-      const res = compute(calc.prev, cur, calc.op);
-      calc.display = Number.isFinite(res) ? String(Number(res.toPrecision(10))) : "Erreur";
-      calc.prev = null; calc.op = null; calc.reset = true;
+    diff = rng.choice([2, 3, 4, 5])
+    return {
+        "id": f"DI_TPA_{idx}", "section": "DI", "type": "twopart", "topic": "Two-Part Analysis", "difficulty": diff,
+        "prompt": (
+            f"A marketing team allocates a total monthly budget of ${budget:,} between Search Ads and Social Ads. "
+            f"Search Ads generate {r1} leads per $1,000 spent, while Social Ads generate {r2} leads per $1,000 spent. "
+            f"To generate exactly {leads} leads while spending the full ${budget:,}, select the monthly spending for Search Ads and for Social Ads."
+        ),
+        "colHeaders": ["Search Ads", "Social Ads"],
+        "rows": rows,
+        "correct": [ix, iy],
+        "explanation": f"Let x, y be spending in $k: x + y = {x + y} and {r1}x + {r2}y = {leads}. Solving gives x = {x} (${x*1000:,} Search) and y = {y} (${y*1000:,} Social).",
     }
-  } else {
-    if (calc.op !== null && !calc.reset && calc.prev !== null) {
-      const res = compute(calc.prev, cur, calc.op);
-      calc.prev = res;
-      calc.display = Number.isFinite(res) ? String(Number(res.toPrecision(10))) : "Erreur";
-    } else {
-      calc.prev = cur;
+
+
+MSR_BANK = [
+    {
+        "id": "DI_MSR_1", "section": "DI", "type": "msr", "topic": "Multi-Source Reasoning", "difficulty": 4,
+        "tabs": [
+            {"title": "Email — Product Lead", "html": "<p><strong>Subject:</strong> Solar Battery Pack Supplier</p><p>For an order of <strong>2,000 units</strong>, our three hard requirements are:</p><ul><li>Effective unit cost ≤ <strong>$145.00</strong></li><li>Defect rate < <strong>1.5%</strong></li><li>Lead time ≤ <strong>6 weeks</strong></li></ul>"},
+            {"title": "Supplier Specs", "html": "<table class='di-table'><thead><tr><th>Supplier</th><th>Base Cost</th><th>Bulk Discount</th><th>Defect Rate</th><th>Lead Time</th></tr></thead><tbody><tr><td>Helios Corp</td><td>$155</td><td>10% (≥ 1,500)</td><td>1.2%</td><td>5 weeks</td></tr><tr><td>VoltaTech</td><td>$140</td><td>None</td><td>1.6%</td><td>4 weeks</td></tr><tr><td>NordicCell</td><td>$150</td><td>5% (≥ 2,000)</td><td>0.9%</td><td>7 weeks</td></tr></tbody></table>"},
+            {"title": "Logistics Memo", "html": "<p><strong>Expedited Freight:</strong> NordicCell can cut lead time from <strong>7 weeks to 4 weeks</strong> for a flat surcharge of <strong>$6,000</strong> on any order up to 2,500 units.</p>"},
+        ],
+        "prompt": "Using the three tabs, select Yes if the statement is supported; otherwise select No.",
+        "subStatements": [
+            {"text": "For 2,000 units, Helios Corp satisfies all three hard requirements.", "answer": "Yes"},
+            {"text": "With expedited freight, NordicCell's effective unit cost for 2,000 units is at or below $145.00.", "answer": "No"},
+            {"text": "VoltaTech offers the lowest effective unit cost for 2,000 units among the three suppliers.", "answer": "No"},
+        ],
+        "explanation": "1) Yes: Helios = $155×0.90 = $139.50, 1.2%, 5 wks. 2) No: NordicCell = $150×0.95 + $6,000/2,000 = $142.50 + $3 = $145.50. 3) No: Helios ($139.50) < VoltaTech ($140).",
+    },
+    {
+        "id": "DI_MSR_2", "section": "DI", "type": "msr", "topic": "Multi-Source Reasoning", "difficulty": 5,
+        "tabs": [
+            {"title": "CFO Memo", "html": "<p><strong>Cloud Migration Cap:</strong> Total <strong>Year-1 cost</strong> (migration fee + 12 months of hosting) must not exceed <strong>$240,000</strong>, and guaranteed uptime must be at least <strong>99.95%</strong>.</p>"},
+            {"title": "Vendor Bids", "html": "<table class='di-table'><thead><tr><th>Vendor</th><th>Migration Fee</th><th>Monthly Hosting</th><th>Uptime SLA</th></tr></thead><tbody><tr><td>StratosCloud</td><td>$36,000</td><td>$16,500</td><td>99.99%</td></tr><tr><td>NimbusOps</td><td>$18,000</td><td>$18,000</td><td>99.95%</td></tr><tr><td>AeroHost</td><td>$24,000</td><td>$15,000</td><td>99.90%</td></tr></tbody></table>"},
+            {"title": "IT Audit Note", "html": "<p>StratosCloud requires an additional <strong>$12,000</strong> third-party security certification in Year 1. NimbusOps includes security certification at no extra cost.</p>"},
+        ],
+        "prompt": "Using the three tabs, evaluate each statement below (Yes / No).",
+        "subStatements": [
+            {"text": "Including the security certification, StratosCloud exceeds the CFO's Year-1 budget cap.", "answer": "Yes"},
+            {"text": "NimbusOps meets both the Year-1 budget cap and the uptime requirement.", "answer": "Yes"},
+            {"text": "AeroHost meets the CFO's uptime requirement.", "answer": "No"},
+        ],
+        "explanation": "1) Yes: Stratos = $36k + 12×$16.5k ($198k) + $12k = $246k (> $240k). 2) Yes: Nimbus = $18k + 12×$18k ($216k) = $234k (≤ $240k) and 99.95% SLA. 3) No: AeroHost is 99.90% (< 99.95%).",
+    },
+    {
+        "id": "DI_MSR_3", "section": "DI", "type": "msr", "topic": "Multi-Source Reasoning", "difficulty": 3,
+        "tabs": [
+            {"title": "Operations Brief", "html": "<p>Our airline is choosing one new European route for Summer. A route is approved only if projected <strong>monthly net profit</strong> (Revenue − Operating Cost) is at least <strong>€90,000</strong> and average load factor is at least <strong>80%</strong>.</p>"},
+            {"title": "Route Projections", "html": "<table class='di-table'><thead><tr><th>Route</th><th>Monthly Revenue</th><th>Operating Cost</th><th>Load Factor</th></tr></thead><tbody><tr><td>Paris–Porto</td><td>€420,000</td><td>€325,000</td><td>84%</td></tr><tr><td>Paris–Oslo</td><td>€510,000</td><td>€410,000</td><td>78%</td></tr><tr><td>Paris–Bari</td><td>€360,000</td><td>€275,000</td><td>82%</td></tr></tbody></table>"},
+            {"title": "Airport Fee Update", "html": "<p>Porto airport will apply a temporary summer landing surcharge of <strong>€8,000 per month</strong> starting June 1, not yet included in the Operating Cost column.</p>"},
+        ],
+        "prompt": "Using all three tabs, indicate whether each statement is supported (Yes / No).",
+        "subStatements": [
+            {"text": "After the Porto surcharge, Paris–Porto still meets the €90,000 monthly profit target.", "answer": "No"},
+            {"text": "Paris–Oslo has the highest projected monthly net profit among the three routes.", "answer": "Yes"},
+            {"text": "At least one of the three routes satisfies both approval criteria.", "answer": "No"},
+        ],
+        "explanation": "1) No: Porto profit = €420k − €325k − €8k = €87k (< €90k). 2) Yes: Oslo = €100k > Porto (€87k) > Bari (€85k). 3) No: Porto fails profit (€87k), Oslo fails load factor (78%), Bari fails profit (€85k).",
+    },
+]
+
+
+def build_data_insights(limit: int, rng: random.Random) -> list[dict]:
+    items = list(MSR_BANK)
+    i = 1
+    while len(items) < limit:
+        items.append(gen_ds(i, rng))
+        if len(items) < limit:
+            items.append(gen_table(i, rng))
+        if len(items) < limit:
+            items.append(gen_graph(i, rng))
+        if len(items) < limit:
+            items.append(gen_twopart(i, rng))
+        i += 1
+    rng.shuffle(items)
+    print(f"  -> {len(items)} questions Data Insights générées (5 formats, niveaux 1 à 5).")
+    return items[:limit]
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Génère une banque JSON adaptative pour GMAT Focus.")
+    parser.add_argument("--quant", type=int, default=400, help="Nombre de questions Quant (défaut: 400)")
+    parser.add_argument("--verbal", type=int, default=400, help="Nombre de questions Verbal CR (défaut: 400)")
+    parser.add_argument("--di", type=int, default=120, help="Nombre de questions Data Insights (défaut: 120)")
+    parser.add_argument("--seed", type=int, default=None, help="Graine aléatoire optionnelle")
+    parser.add_argument("--out", type=str, default="gmat_focus_bank.json", help="Fichier JSON de sortie")
+    args = parser.parse_args()
+
+    rng = random.Random(args.seed)
+    bank = {
+        "Q": load_quant_aqua(args.quant, rng),
+        "V": load_verbal_reclor(args.verbal, rng),
+        "DI": build_data_insights(args.di, rng),
     }
-    calc.op = act;
-    calc.reset = true;
-  }
-  updateCalcDisplay();
-}
 
-function toggleCalc(force) {
-  const box = document.getElementById("calc-box");
-  const show = typeof force === "boolean" ? force : box.classList.contains("hidden");
-  box.classList.toggle("hidden", !show);
-}
+    out_path = Path(args.out)
+    out_path.write_text(json.dumps(bank, ensure_ascii=False, indent=2), encoding="utf-8")
+    size_kb = out_path.stat().st_size / 1024
+    print(f"\nFichier généré : {out_path.resolve()} ({size_kb:.1f} Ko)")
 
-function toggleScratch(force) {
-  const box = document.getElementById("scratchpad-box");
-  const show = typeof force === "boolean" ? force : box.classList.contains("hidden");
-  box.classList.toggle("hidden", !show);
-}
 
-function makeDraggable(box, handle) {
-  let ox = 0, oy = 0, dragging = false;
-  handle.addEventListener("mousedown", e => {
-    dragging = true;
-    const rect = box.getBoundingClientRect();
-    ox = e.clientX - rect.left;
-    oy = e.clientY - rect.top;
-    box.style.right = "auto";
-  });
-  document.addEventListener("mousemove", e => {
-    if (!dragging) return;
-    box.style.left = Math.max(0, e.clientX - ox) + "px";
-    box.style.top = Math.max(48, e.clientY - oy) + "px";
-  });
-  document.addEventListener("mouseup", () => { dragging = false; });
-}
-
-function showScreen(id) {
-  ["screen-home", "screen-exam", "screen-review", "screen-break", "screen-results"]
-    .forEach(s => document.getElementById(s).classList.toggle("hidden", s !== id));
-  window.scrollTo(0, 0);
-}
-
-function confirmQuit() {
-  if (confirm("Quitter la session en cours ? La progression non terminée sera perdue.")) goHome();
-}
-
-function goHome() {
-  clearInterval(timerInterval);
-  clearInterval(breakInterval);
-  toggleCalc(false);
-  toggleScratch(false);
-  document.getElementById("top-exam-tools").classList.add("hidden");
-  document.getElementById("top-section-pill").classList.add("hidden");
-  document.getElementById("top-progress-pill").classList.add("hidden");
-  document.getElementById("exam-footer").classList.add("hidden");
-  showScreen("screen-home");
-  renderHistory();
-}
-
-function formatTime(sec) {
-  const m = Math.floor(sec / 60), s = sec % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
-function escapeHTML(str) {
-  return String(str).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
-}
-
-function downloadFile(content, filename, mime) {
-  const blob = new Blob([content], { type: mime });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
-initHome();
-</script>
-</body>
-</html>
+if __name__ == "__main__":
+    main()
