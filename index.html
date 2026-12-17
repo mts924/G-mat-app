@@ -309,7 +309,7 @@
     <div class="card">
       <h1>Simulateur Adaptatif — GMAT Focus Edition</h1>
       <p class="muted">
-        Moteur adaptatif (CAT) par niveaux 1 à 5, suivi automatique des questions déjà vues, règles officielles (3 modifications max en Review & Edit, pause unique de 10 min, calculatrice réservée à Data Insights) et courbe de difficulté en fin d'examen.
+        Moteur adaptatif (CAT) par niveaux 1 à 5, suivi automatique des questions déjà vues, règles officielles (3 modifications max en Review &amp; Edit, pause unique de 10 min, calculatrice réservée à Data Insights) et courbe de difficulté en fin d'examen.
       </p>
 
       <h3 style="margin-top:16px;">1. Mode de simulation</h3>
@@ -362,7 +362,7 @@
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div>
-          <h2 style="margin-bottom:4px;">Review & Edit — <span id="review-section-name"></span></h2>
+          <h2 style="margin-bottom:4px;">Review &amp; Edit — <span id="review-section-name"></span></h2>
           <p class="muted" style="margin:0;">
             Modifications restantes : <strong id="review-edits-left">3</strong> / 3. Tes modifications mettent à jour ton score estimé de section.
           </p>
@@ -394,7 +394,7 @@
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div>
-          <h2 style="margin-bottom:4px;">Rapport d'examen & Profil Adaptatif</h2>
+          <h2 style="margin-bottom:4px;">Rapport d'examen &amp; Profil Adaptatif</h2>
           <p class="muted" style="margin:0;">Score 205–805 estimé à titre indicatif (algorithme Rasch/CAT local, non calibré GMAC).</p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -416,7 +416,7 @@
 
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-        <h3 style="margin:0;">Revue détaillée & Error Log</h3>
+        <h3 style="margin:0;">Revue détaillée &amp; Error Log</h3>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-outline btn-sm" onclick="renderResultsList('all')">Toutes</button>
           <button class="btn btn-outline btn-sm" onclick="renderResultsList('wrong')">Erreurs uniquement</button>
@@ -462,7 +462,7 @@ const DEFAULT_BANK = {
     { id: "DI2", section: "DI", type: "table", topic: "Table Analysis", difficulty: 3, prompt: "Click column headers to sort. Select Yes if verified true; else No.", columns: ["Hub", "Revenue ($M)", "Cost ($M)", "Orders (k)", "On-Time (%)"], rows: [["Lyon",14.2,10.6,85,94.0],["Lille",11.8,9.4,72,91.5],["Bordeaux",9.5,7.1,60,96.2],["Nantes",12.6,9.8,80,89.0],["Marseille",16.0,12.8,95,92.5],["Strasbourg",8.4,6.3,50,95.0]], subStatements: [{text:"Highest Revenue hub also has highest Orders.",answer:"Yes"},{text:"Median On-Time (%) is greater than 93.5%.",answer:"No"},{text:"Every hub with On-Time ≥ 94% has profit margin ≥ 25%.",answer:"Yes"}], explanation: "Marseille leads both; median is 93.25%; Lyon, Strasbourg, Bordeaux all ≥ 25%." },
     { id: "DI3", section: "DI", type: "graph", topic: "Graphics Interpretation", difficulty: 2, prompt: "Use the chart to complete both statements.", chartData: {labels:["Q1","Q2","Q3","Q4"],seriesA:{name:"North",values:[20,28,36,48],color:"#0f3d75"},seriesB:{name:"South",values:[30,32,34,42],color:"#0284c7"},yMax:55}, dropdowns: [{prefix:"From Q1 to Q4, North sales rose by",suffix:"percent.",options:["40","110","140","240"],answer:"140"},{prefix:"North accounted for approximately",suffix:"percent of total sales.",options:["44.4","48.9","51.1","53.3"],answer:"48.9"}], explanation: "(48−20)/20 = 140%; 132/270 ≈ 48.9%." },
     { id: "DI4", section: "DI", type: "twopart", topic: "Two-Part Analysis", difficulty: 4, prompt: "Budget $12,000; Search yields 50 leads/$1k, Social yields 30 leads/$1k. Target: 500 leads.", colHeaders: ["Search Ads","Social Ads"], rows: ["$3,000","$5,000","$6,000","$7,000","$9,000"], correct: [3,1], explanation: "x+y=12, 50x+30y=500 ⇒ x=7 ($7k), y=5 ($5k)." },
-    { id: "DI5", section: "DI", type: "msr", topic: "Multi-Source Reasoning", difficulty: 5, tabs: [{title:"Email",html:"<p>For 2,000 units: cost ≤ $145, defect < 1.5%, lead ≤ 6 wks.</p>"},{title:"Specs",html:"<table class='di-table'><thead><tr><th>Supplier</th><th>Base</th><th>Discount</th><th>Defect</th><th>Lead</th></tr></thead><tbody><tr><td>Helios</td><td>$155</td><td>10% (≥1,500)</td><td>1.2%</td><td>5 wks</td></tr><tr><td>VoltaTech</td><td>$140</td><td>None</td><td>1.6%</td><td>4 wks</td></tr><tr><td>NordicCell</td><td>$150</td><td>5% (≥2,000)</td><td>0.9%</td><td>7 wks</td></tr></tbody></table>"},{title:"Memo",html:"<p>NordicCell air freight cuts lead time to 4 wks for $6,000 flat.</p>"}], prompt: "Evaluate each statement (Yes/No).", subStatements: [{text:"Helios satisfies all three requirements.",answer:"Yes"},{text:"With air freight, NordicCell meets the cost cap.",answer:"No"},{text:"VoltaTech has the lowest effective unit cost.",answer:"No"}], explanation: "Helios=$139.50; NordicCell=$145.50; VoltaTech=$140." }
+    { id: "DI5", section: "DI", type: "msr", topic: "Multi-Source Reasoning", difficulty: 5, tabs: [{title:"Email",html:"<p>For 2,000 units: cost ≤ $145, defect &lt; 1.5%, lead ≤ 6 wks.</p>"},{title:"Specs",html:"<table class='di-table'><thead><tr><th>Supplier</th><th>Base</th><th>Discount</th><th>Defect</th><th>Lead</th></tr></thead><tbody><tr><td>Helios</td><td>$155</td><td>10% (≥1,500)</td><td>1.2%</td><td>5 wks</td></tr><tr><td>VoltaTech</td><td>$140</td><td>None</td><td>1.6%</td><td>4 wks</td></tr><tr><td>NordicCell</td><td>$150</td><td>5% (≥2,000)</td><td>0.9%</td><td>7 wks</td></tr></tbody></table>"},{title:"Memo",html:"<p>NordicCell air freight cuts lead time to 4 wks for $6,000 flat.</p>"}], prompt: "Evaluate each statement (Yes/No).", subStatements: [{text:"Helios satisfies all three requirements.",answer:"Yes"},{text:"With air freight, NordicCell meets the cost cap.",answer:"No"},{text:"VoltaTech has the lowest effective unit cost.",answer:"No"}], explanation: "Helios=$139.50; NordicCell=$145.50; VoltaTech=$140." }
   ]
 };
 
@@ -480,7 +480,8 @@ const OFFICIAL_ORDERS = [
   ["DI", "Q", "V"], ["DI", "V", "Q"]
 ];
 
-let bank = structuredClone(DEFAULT_BANK);
+function deepCopy(obj) { return JSON.parse(JSON.stringify(obj)); }
+let bank = deepCopy(DEFAULT_BANK);
 let config = { mode: "full", orderIdx: 0, adaptive: true };
 let exam = null;
 let timerInterval = null;
@@ -574,7 +575,7 @@ function handleImportJSON(evt) {
   reader.readAsText(file);
 }
 
-function resetDefaultBank() { bank = structuredClone(DEFAULT_BANK); updateBankBanner(); }
+function resetDefaultBank() { bank = deepCopy(DEFAULT_BANK); updateBankBanner(); }
 
 function renderHistory() {
   const list = JSON.parse(localStorage.getItem("gmat_focus_history") || "[]");
@@ -603,7 +604,6 @@ function renderHistory() {
    ============================================================================ */
 function updateTheta(theta, difficulty, isCorrect, qIndex) {
   const expected = 1 / (1 + Math.exp(-1.15 * (theta - difficulty)));
-  // Pas plus grand au début de la section, puis stabilisation progressive
   const step = Math.max(0.45, 0.90 - qIndex * 0.022);
   const next = theta + step * ((isCorrect ? 1 : 0) - expected);
   return Math.max(1.0, Math.min(5.0, next));
@@ -646,7 +646,6 @@ function pickNextQuestion(sec) {
     return candidates[Math.floor(Math.random() * candidates.length)];
   }
 
-  // Trier par proximité avec theta actuel, puis choisir parmi les 3 plus proches
   const target = sec.theta;
   const sorted = [...candidates].sort((a, b) => {
     const da = Math.abs((Number(a.difficulty) || 3) - target);
@@ -800,7 +799,7 @@ function renderQuestion() {
   if (sec.inReviewEdit) {
     const left = 3 - sec.editsUsed;
     editBanner.classList.remove("hidden");
-    editBanner.innerHTML = `<strong>Mode Review & Edit :</strong> ${left} modification(s) restante(s) sur cette section.`;
+    editBanner.innerHTML = `<strong>Mode Review &amp; Edit :</strong> ${left} modification(s) restante(s) sur cette section.`;
     backBtn.classList.remove("hidden");
     nextBtn.textContent = left > 0 ? "Enregistrer la modification" : "Quota atteint (3/3)";
     hint.textContent = "Modifier ta réponse consomme 1 crédit sur 3.";
@@ -1037,7 +1036,6 @@ function handleNext() {
     return;
   }
 
-  // Mise à jour adaptative en direct
   const q = sec.questions[sec.currentIdx];
   const ok = isAnswerCorrect(q, sec.answers[sec.currentIdx]);
   const diff = Number(q.difficulty) || 3;
@@ -1076,7 +1074,7 @@ function openReviewScreen() {
 function editQuestionFromReview(idx) {
   const sec = currentSec();
   sec.editingIdx = idx;
-  sec.savedBeforeEdit = structuredClone(sec.answers[idx]);
+  sec.savedBeforeEdit = deepCopy(sec.answers[idx]);
   exam.qStartTs = Date.now();
   showScreen("screen-exam");
   document.getElementById("exam-footer").classList.remove("hidden");
@@ -1085,7 +1083,7 @@ function editQuestionFromReview(idx) {
 
 function returnToReview(saved) {
   const sec = currentSec();
-  if (!saved && sec.editingIdx !== null) sec.answers[sec.editingIdx] = structuredClone(sec.savedBeforeEdit);
+  if (!saved && sec.editingIdx !== null) sec.answers[sec.editingIdx] = deepCopy(sec.savedBeforeEdit);
   openReviewScreen();
 }
 
@@ -1242,7 +1240,7 @@ function renderResultsList(filter) {
         </div>
       </div>
       <p style="margin:10px 0 6px;">${escapeHTML(q.prompt)}</p>
-      <div class="muted"><strong>Ta réponse :</strong> ${escapeHTML(formatAnswer(q, sec.answers[i]))}  |  <strong>Attendu :</strong> ${escapeHTML(formatCorrectAnswer(q))}</div>
+      <div class="muted"><strong>Ta réponse :</strong> ${escapeHTML(formatAnswer(q, sec.answers[i]))} &nbsp;|&nbsp; <strong>Attendu :</strong> ${escapeHTML(formatCorrectAnswer(q))}</div>
       ${q.explanation ? `<div class="expl-box"><strong>Explication :</strong> ${escapeHTML(q.explanation)}</div>` : ""}
     </div>
   `).join("");
@@ -1366,14 +1364,20 @@ function goHome() {
   renderHistory();
 }
 function formatTime(sec) { return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`; }
-function escapeHTML(str) { return String(str).replace(/[&<>"']/g, m => ({ "&": "&", "<": "<", ">": ">", '"': """, "'": "'" }[m])); }
+function escapeHTML(str) { return String(str).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
 function downloadFile(content, filename, mime) {
   const blob = new Blob([content], { type: mime });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = filename; a.click();
   URL.revokeObjectURL(a.href);
 }
-initHome();
+try {
+  initHome();
+} catch (err) {
+  const w = document.getElementById("bank-warning");
+  if (w) { w.className = "alert alert-warn"; w.textContent = "Erreur JS : " + err.message; }
+  console.error(err);
+}
 </script>
 </body>
 </html>
