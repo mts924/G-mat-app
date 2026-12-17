@@ -1,0 +1,32 @@
+name: Générer la banque GMAT
+
+on:
+  workflow_dispatch:
+    inputs:
+      quant:
+        description: "Nombre de questions Quant (AQuA-RAT)"
+        required: false
+        default: "200"
+      verbal:
+        description: "Nombre de questions Verbal CR (ReClor)"
+        required: false
+        default: "200"
+
+jobs:
+  build-bank:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Installer datasets
+        run: pip install datasets
+      - name: Générer le fichier JSON
+        run: python build_gmat_bank.py --quant "${{ github.event.inputs.quant }}" --verbal "${{ github.event.inputs.verbal }}"
+      - name: Télécharger la banque (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: gmat_focus_bank
+          path: gmat_focus_bank.json
+          retention-days: 1
